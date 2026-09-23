@@ -22,8 +22,27 @@ var developmentTestMode = builder.Configuration
     .GetSection(DevelopmentTestModeOptions.SectionName)
     .Get<DevelopmentTestModeOptions>() ?? new DevelopmentTestModeOptions();
 var dhg = builder.Configuration.GetSection(DhgOptions.SectionName).Get<DhgOptions>() ?? new DhgOptions();
+var testTokenOptions = builder.Configuration.GetSection(HelseIdTestTokenOptions.SectionName)
+    .Get<HelseIdTestTokenOptions>() ?? new HelseIdTestTokenOptions();
+var authenticatedTestHosting = testTokenOptions.AllowAuthenticatedHosting;
+var anonymousTestHosting = testTokenOptions.AllowAnonymousHosting;
+if (anonymousTestHosting &&
+    (!testTokenOptions.Enabled || !builder.Environment.IsStaging() || developmentTestMode.Enabled ||
+     authenticatedTestHosting || !dhg.Environment.Equals("Test", StringComparison.OrdinalIgnoreCase)))
+    throw new InvalidOperationException(
+        "HelseIdTestToken:AllowAnonymousHosting requires Staging, Dhg:Environment=Test, " +
+        "HelseIdTestToken:Enabled=true, AllowAuthenticatedHosting=false and DevelopmentTestMode:Enabled=false.");
+if (authenticatedTestHosting &&
+    (!testTokenOptions.Enabled || !builder.Environment.IsStaging() || developmentTestMode.Enabled ||
+     !dhg.Environment.Equals("Test", StringComparison.OrdinalIgnoreCase)))
+    throw new InvalidOperationException(
+        "HelseIdTestToken:AllowAuthenticatedHosting requires Staging, Dhg:Environment=Test, " +
+        "HelseIdTestToken:Enabled=true and DevelopmentTestMode:Enabled=false.");
 var productionSecurityBoundary = builder.Environment.IsProduction() ||
                                  dhg.Environment.Equals("Production", StringComparison.OrdinalIgnoreCase);
+var publicTestSwagger = builder.Configuration.GetValue<bool>("Swagger:PublicTestDocumentation");
+if (publicTestSwagger && !authenticatedTestHosting && !anonymousTestHosting)
+    throw new InvalidOperationException("Swagger:PublicTestDocumentation requires explicit Staging hosting against DHG Test.");
 var localDevelopmentTestMode = developmentTestMode.Enabled && builder.Environment.IsDevelopment();
 if (developmentTestMode.Enabled &&
     (!localDevelopmentTestMode || !dhg.Environment.Equals("Test", StringComparison.OrdinalIgnoreCase)))
@@ -96,7 +115,7 @@ var authGatewaySharedSecret = builder.Configuration["AuthGateway:SharedSecret"] 
 var authGatewaySharedSecretBytes = Encoding.UTF8.GetBytes(authGatewaySharedSecret);
 if (!developmentTestMode.Enabled && authGatewaySharedSecretBytes.Length < 32)
     throw new InvalidOperationException("AuthGateway:SharedSecret must contain at least 32 bytes outside DevelopmentTestMode.");
-if (developmentTestMode.Enabled)
+if (developmentTestMode.Enabled || anonymousTestHosting)
 {
     builder.Services.AddAuthentication();
 }
@@ -192,7 +211,20 @@ builder.Services.AddSingleton<
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddOpenApi();
-builder.Services.AddSwaggerGen(options => options.OperationFilter<PatientContextHeaderOperationFilter>());
+builder.Services.AddSwaggerGen(options =>
+{
+    options.OperationFilter<PatientContextHeaderOperationFilter>();
+    if (anonymousTestHosting)
+        options.SwaggerDoc("v1", new Microsoft.OpenApi.Models.OpenApiInfo
+        {
+            Title = "DHG Test FHIR API",
+            Version = "v1",
+            Description = "No sign-in or credentials are required for this test environment. " +
+                "Start with GET /fhir/metadata and Try it out. " +
+                "Use POST _search with an approved synthetic DHG Test patient identifier for patient data. " +
+                "GET patient operations require a patient context."
+        });
+});
 builder.Services.AddHealthChecks();
 
 var exportTelemetry = !string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]);
@@ -256,7 +288,7 @@ var swaggerEnabled = !productionSecurityBoundary ||
                      builder.Configuration.GetValue<bool>("Swagger:EnabledInProduction");
 if (swaggerEnabled)
 {
-    if (productionSecurityBoundary)
+    if (productionSecurityBoundary || (authenticatedTestHosting && !publicTestSwagger))
     {
         app.UseWhen(
             context => context.Request.Path.StartsWithSegments("/swagger"),
@@ -287,16 +319,48 @@ if (swaggerEnabled)
             }));
     }
 
+    if (publicTestSwagger)
+    {
+        app.UseWhen(context => context.Request.Path.StartsWithSegments("/swagger") ||
+                               context.Request.Path.StartsWithSegments("/openapi"),
+            branch => branch.Use(async (context, next) =>
+            {
+                context.Response.OnStarting(() =>
+                {
+                    context.Response.Headers.CacheControl = "no-store";
+                    context.Response.Headers["Referrer-Policy"] = "no-referrer";
+                    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+                    context.Response.Headers["X-Frame-Options"] = "DENY";
+                    return Task.CompletedTask;
+                });
+                await next();
+            }));
+        if (!anonymousTestHosting)
+            app.MapGet("/swagger/test-auth.js", () => Results.Stream(
+                typeof(Program).Assembly.GetManifestResourceStream("PopulationDataFacade.Api.Swagger.test-auth.js")!,
+                "text/javascript"))
+            .AllowAnonymous().ExcludeFromDescription();
+    }
     app.UseSwagger();
-    app.UseSwaggerUI();
+    app.UseSwaggerUI(options =>
+    {
+        if (!publicTestSwagger) return;
+        options.DocumentTitle = "DHG Test API — Swagger";
+        options.ConfigObject.AdditionalItems["validatorUrl"] = null;
+        if (anonymousTestHosting) return;
+        options.InjectJavascript("/swagger/test-auth.js");
+        options.UseRequestInterceptor("async function(request) { return await window.fhirSwagger.authorize(request); }");
+        options.ConfigObject.AdditionalItems["showMutatedRequest"] = false;
+        options.ConfigObject.AdditionalItems["persistAuthorization"] = false;
+    });
     var openApi = app.MapOpenApi();
-    if (productionSecurityBoundary)
+    if (productionSecurityBoundary || (authenticatedTestHosting && !publicTestSwagger))
         openApi.RequireAuthorization("population.read");
 }
 
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready");
-app.MapPopulationFhirApi(requireAuthorization: !developmentTestMode.Enabled);
+app.MapPopulationFhirApi(requireAuthorization: !developmentTestMode.Enabled && !anonymousTestHosting);
 
 var patientContextEndpoint = app.MapPost("/test/patient-context/{alias}", (
         string alias,
@@ -307,7 +371,9 @@ var patientContextEndpoint = app.MapPost("/test/patient-context/{alias}", (
         if (productionSecurityBoundary) return Results.NotFound();
         var subject = developmentTestMode.Enabled
             ? developmentTestMode.Subject
-            : httpContext.User.FindFirst("sub")?.Value;
+            : anonymousTestHosting
+                ? HelseIdTestTokenOptions.AnonymousHostedSubject
+                : httpContext.User.FindFirst("sub")?.Value;
         if (string.IsNullOrWhiteSpace(subject)) return Results.Unauthorized();
         var token = tokens.Issue(alias, subject);
         var patient = options.Value.TestAliases[alias];
@@ -317,7 +383,7 @@ var patientContextEndpoint = app.MapPost("/test/patient-context/{alias}", (
     .WithDescription(
         "Slår opp et konfigurert alias for en syntetisk testpasient i DHG Test og returnerer en logisk FHIR-pasient-ID og en kortlivet, beskyttet pasientkontekst. Pasient-ID-en er ikke et fødselsnummer. Endepunktet er deaktivert i produksjon.");
 
-if (!developmentTestMode.Enabled)
+if (!developmentTestMode.Enabled && !anonymousTestHosting)
     patientContextEndpoint.RequireAuthorization("population.read");
 
 app.Run();

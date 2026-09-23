@@ -50,6 +50,9 @@ jobs:
       - name: Test
         run: dotnet test PopulationDataFacade.slnx --configuration Release --no-build
 
+      - name: Test Swagger DPoP client
+        run: node --test tests/swagger-dpop.test.mjs
+
       - name: Restore pinned FHIR R4 validator
         run: dotnet tool restore
 

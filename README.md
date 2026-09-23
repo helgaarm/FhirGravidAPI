@@ -24,7 +24,7 @@ POST /fhir/Encounter/_search       patient.identifier={nin}
 POST /fhir/CareTeam/_search        patient.identifier={nin}
 ```
 
-POST `_search` mottar fødselsnummeret i en `application/x-www-form-urlencoded`-kropp på maksimalt 4096 byte og bruker ikke `X-Patient-Context`. Utenfor lokal `DevelopmentTestMode` kreves et gyldig HelseID-token og DPoP-bevis med tilgangsomfanget `population.read`. Fasaden lager da en pseudonym `Patient.id` med HMAC. I lokal `DevelopmentTestMode` godtas bare fødselsnumre fra konfigurerte syntetiske aliaser.
+POST `_search` mottar fødselsnummeret i en `application/x-www-form-urlencoded`-kropp på maksimalt 4096 byte og bruker ikke `X-Patient-Context`. Ordinær autentisert drift krever et gyldig HelseID-token og DPoP-bevis med tilgangsomfanget `population.read`. Lokal `DevelopmentTestMode` og eksplisitt `AllowAnonymousHosting` i Azure Test tillater anonyme konsumentkall. Utenfor lokal `DevelopmentTestMode` lager fasaden en pseudonym `Patient.id` med HMAC. I lokal `DevelopmentTestMode` godtas bare fødselsnumre fra konfigurerte syntetiske aliaser.
 
 GET-søk med fødselsnummer i URL støttes ikke. Se [pasient-ID og beskyttet testkontekst](docs/patient-context-testing.md) og [FHIR-eksempler](examples/fhir-queries.md).
 
@@ -138,9 +138,21 @@ $env:Swagger__EnabledInProduction = "true"
 
 Når innstillingen er aktiv, krever `/swagger`, `/swagger/v1/swagger.json` og `/openapi/v1.json` et HelseID-token og DPoP-bevis med `population.read`. Manglende identitet gir `401`; manglende tilgangsomfang gir `403`.
 
-Swagger UI implementerer ikke HelseID- og DPoP-flyten.
+Produksjonens Swagger UI implementerer ikke HelseID- og DPoP-flyten.
 
-Konfigurasjonen valideres ved oppstart. `Dhg:Environment` må være `Test` eller `Production`; blandede endepunkter avvises. Autentisert drift krever `PatientIdHmacKey`, klient-ID og private JWK-er. TEST-tokenverktøyet godtas bare når både `DevelopmentTestMode` og `HelseIdTestToken` er aktivert mot DHG Test.
+### Swagger i Azure Test
+
+Åpne [Swagger i Azure](https://fhir-gravid-test.blackbay-1cf2ad3e.norwayeast.azurecontainerapps.io/swagger/index.html).
+Velg **GET /fhir/metadata → Try it out → Execute**. Azure-testinstansen krever ingen
+brukerinnlogging, konsumentnøkler eller lokalt repository. Bruk POST `_search` med
+et godkjent syntetisk DHG Test-fødselsnummer for pasientdata. Azure håndterer HelseID
+og DPoP for utgående DHG-kall. Se [bruksanvisningen](docs/azure-test-deployment.md#swagger-i-nettleseren).
+
+Dette krever eksplisitt `HelseIdTestToken:AllowAnonymousHosting=true` og gatewaymodus
+`anonymous-test`. API-et avviser modusen utenfor `Staging`/DHG Test eller når
+TEST-tokenverktøyet er deaktivert. Innkommende system-til-system STS er utsatt.
+
+Konfigurasjonen valideres ved oppstart. `Dhg:Environment` må være `Test` eller `Production`; blandede endepunkter avvises. Ordinær autentisert drift krever `PatientIdHmacKey`, klient-ID og private JWK-er. TEST-tokenverktøyet kan brukes i lokal `DevelopmentTestMode` eller i `Staging` mot DHG Test med enten `HelseIdTestToken:AllowAnonymousHosting=true` eller `HelseIdTestToken:AllowAuthenticatedHosting=true`. Den autentiserte testmodusen beholder innkommende HelseID/DPoP. De hostede testmodusene krever at lokal utviklingsmodus er deaktivert og kan ikke kombineres. Se [Azure-testpublisering](docs/azure-test-deployment.md).
 
 ## Bygg og kjør
 
@@ -173,7 +185,7 @@ dotnet run --project src/PopulationDataFacade.Api --no-restore --no-build
 
 Ikke bruk `--no-build` etter endringer i kode, prosjektfiler eller pakker. Hvis restore blir stående lenge på `Determining projects to restore...`, kjør kommandoen på nytt med `--verbosity normal` og kontroller tilgangen til den konfigurerte NuGet-kilden. `NU1900` eller `Unable to load the service index` betyr at NuGet ikke når pakke- eller sårbarhetstjenesten; kontroller nettverk, DNS og eventuell proxy. Tiden etter en fullført restore er build-tid, ikke restore-tid.
 
-Startprofilen kjører API-et på `https://localhost:7184`. Dette er en direkte lokal adresse. Swagger UI og OpenAPI-dokumentet er anonyme utenfor produksjon på `/swagger` og `/openapi/v1.json`. Gjennom gatewayen i `authenticate`-modus krever også disse rutene HelseID og DPoP.
+Startprofilen kjører API-et på `https://localhost:7184`. Dette er en direkte lokal adresse. Swagger UI og OpenAPI-dokumentet er anonyme i lokal utvikling på `/swagger` og `/openapi/v1.json`. Gjennom gatewayen i `authenticate`-modus krever disse rutene HelseID og DPoP, med unntak av eksplisitt aktivert offentlig testdokumentasjon i Azure Test.
 
 Lokal `Development` deaktiverer Windows Event Log og beholder konsoll- og feilsøkingslogging. Kontrollerte FHIR-feil returneres derfor som `OperationOutcome` selv om prosessen mangler tilgang til Windows Event Log.
 

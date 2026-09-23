@@ -155,7 +155,7 @@ public sealed class FhirPopulationMapper : IFhirPopulationMapper
             new Hl7.Fhir.Model.CapabilityStatement.RestComponent
             {
                 Mode = Hl7.Fhir.Model.CapabilityStatement.RestfulCapabilityMode.Server,
-                Documentation = "GET operations use a protected logical patient context. POST _search accepts NIN only in an application/x-www-form-urlencoded request body; it requires HelseID outside local DevelopmentTestMode. NIN in a GET URL is not supported.",
+                Documentation = "GET operations use a protected logical patient context. POST _search accepts NIN only in an application/x-www-form-urlencoded request body; authentication depends on the configured hosting mode. NIN in a GET URL is not supported.",
                 Resource =
                 [
                     ResourceCapability(

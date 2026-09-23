@@ -10,25 +10,27 @@ import (
 )
 
 const (
-	modeAuthenticate = "authenticate"
-	modePassthrough  = "passthrough"
-	replayMemory     = "memory"
-	replayRedis      = "redis"
+	modeAuthenticate  = "authenticate"
+	modePassthrough   = "passthrough"
+	modeAnonymousTest = "anonymous-test"
+	replayMemory      = "memory"
+	replayRedis       = "redis"
 )
 
 type config struct {
-	listenAddress  string
-	upstream       *url.URL
-	mode           string
-	externalScheme string
-	externalHost   string
-	sharedSecret   string
-	authority      string
-	audience       string
-	requiredScope  string
-	replayMode     string
-	singleReplica  bool
-	redisURL       string
+	listenAddress     string
+	upstream          *url.URL
+	mode              string
+	externalScheme    string
+	externalHost      string
+	sharedSecret      string
+	authority         string
+	audience          string
+	requiredScope     string
+	replayMode        string
+	singleReplica     bool
+	redisURL          string
+	publicTestSwagger bool
 }
 
 func loadConfig() (config, error) {
@@ -56,6 +58,15 @@ func loadConfigFrom(getenv func(string) string) (config, error) {
 		return config{}, fmt.Errorf("AUTH_GATEWAY_UPSTREAM_URL must be an HTTP loopback origin without a path, query, or credentials")
 	}
 	result.upstream = upstream
+	if value := getenv("AUTH_GATEWAY_PUBLIC_TEST_SWAGGER"); value != "" {
+		result.publicTestSwagger, err = strconv.ParseBool(value)
+		if err != nil {
+			return config{}, fmt.Errorf("AUTH_GATEWAY_PUBLIC_TEST_SWAGGER must be true or false")
+		}
+	}
+	if result.publicTestSwagger && ((result.mode != modeAuthenticate && result.mode != modeAnonymousTest) || result.authority != "https://helseid-sts.test.nhn.no") {
+		return config{}, fmt.Errorf("public test Swagger requires authenticate or anonymous-test mode and the HelseID Test authority")
+	}
 
 	if value := getenv("AUTH_GATEWAY_SINGLE_REPLICA"); value != "" {
 		result.singleReplica, err = strconv.ParseBool(value)
@@ -64,11 +75,11 @@ func loadConfigFrom(getenv func(string) string) (config, error) {
 		}
 	}
 
-	if result.mode != modeAuthenticate && result.mode != modePassthrough {
-		return config{}, fmt.Errorf("AUTH_GATEWAY_MODE must be %q or %q", modeAuthenticate, modePassthrough)
+	if result.mode != modeAuthenticate && result.mode != modePassthrough && result.mode != modeAnonymousTest {
+		return config{}, fmt.Errorf("AUTH_GATEWAY_MODE must be %q, %q or %q", modeAuthenticate, modePassthrough, modeAnonymousTest)
 	}
 	if result.externalScheme != "https" && !(result.mode == modePassthrough && result.externalScheme == "http") {
-		return config{}, fmt.Errorf("AUTH_GATEWAY_EXTERNAL_SCHEME must be https when authentication is enabled")
+		return config{}, fmt.Errorf("AUTH_GATEWAY_EXTERNAL_SCHEME must be https in authenticate and anonymous-test modes")
 	}
 	if result.mode == modePassthrough {
 		return result, nil
@@ -76,6 +87,15 @@ func loadConfigFrom(getenv func(string) string) (config, error) {
 
 	if len([]byte(result.sharedSecret)) < 32 {
 		return config{}, fmt.Errorf("AUTH_GATEWAY_SHARED_SECRET must contain at least 32 bytes")
+	}
+	if result.mode == modeAnonymousTest {
+		if result.authority != "https://helseid-sts.test.nhn.no" {
+			return config{}, fmt.Errorf("anonymous-test mode requires the HelseID Test authority")
+		}
+		if err := validateExternalHost(result.externalHost); err != nil {
+			return config{}, err
+		}
+		return result, nil
 	}
 	if result.audience == "" || result.requiredScope == "" {
 		return config{}, fmt.Errorf("HELSEID_AUDIENCE and HELSEID_SCOPE are required")

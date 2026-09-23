@@ -32,8 +32,10 @@ public static class DependencyInjection
         services.AddSingleton<IValidateOptions<DhgOptions>, DhgOptionsValidator>();
         services.AddSingleton<IValidateOptions<HelseIdOptions>>(
             new HelseIdOptionsValidator(() =>
-                configuration.GetValue<bool>($"{DevelopmentTestModeOptions.SectionName}:Enabled") &&
-                configuration.GetValue<bool>($"{HelseIdTestTokenOptions.SectionName}:Enabled")));
+                configuration.GetValue<bool>($"{HelseIdTestTokenOptions.SectionName}:Enabled") &&
+                (configuration.GetValue<bool>($"{DevelopmentTestModeOptions.SectionName}:Enabled") ||
+                 configuration.GetValue<bool>($"{HelseIdTestTokenOptions.SectionName}:AllowAuthenticatedHosting") ||
+                 configuration.GetValue<bool>($"{HelseIdTestTokenOptions.SectionName}:AllowAnonymousHosting"))));
         services.AddSingleton<IValidateOptions<HelseIdTestTokenOptions>>(
             new HelseIdTestTokenOptionsValidator(
                 () => configuration.GetValue<bool>($"{DevelopmentTestModeOptions.SectionName}:Enabled"),
@@ -49,7 +51,8 @@ public static class DependencyInjection
         {
             var developmentTestMode = provider.GetRequiredService<IOptions<DevelopmentTestModeOptions>>().Value;
             var testTokenUtility = provider.GetRequiredService<IOptions<HelseIdTestTokenOptions>>().Value;
-            return developmentTestMode.Enabled && testTokenUtility.Enabled
+            return testTokenUtility.Enabled &&
+                   (developmentTestMode.Enabled || testTokenUtility.AllowAuthenticatedHosting || testTokenUtility.AllowAnonymousHosting)
                 ? provider.GetRequiredService<HelseIdTestTokenAuthorizationProvider>()
                 : provider.GetRequiredService<HelseIdAuthorizationProvider>();
         });

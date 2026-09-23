@@ -182,3 +182,52 @@ func validEnvironment() map[string]string {
 		"HELSEID_SCOPE":               "nhn:population-data-facade/read",
 	}
 }
+
+func TestPublicSwaggerRequiresAuthenticatedHelseIDTest(t *testing.T) {
+	for _, scenario := range []string{"valid", "production", "passthrough", "invalid-boolean"} {
+		t.Run(scenario, func(t *testing.T) {
+			values := validEnvironment()
+			values["AUTH_GATEWAY_PUBLIC_TEST_SWAGGER"] = "true"
+			switch scenario {
+			case "production":
+				values["HELSEID_AUTHORITY"] = "https://helseid-sts.nhn.no"
+			case "passthrough":
+				values["AUTH_GATEWAY_MODE"] = modePassthrough
+			case "invalid-boolean":
+				values["AUTH_GATEWAY_PUBLIC_TEST_SWAGGER"] = "yes"
+			}
+			result, err := loadConfigFrom(environmentGetter(values))
+			if scenario == "valid" {
+				if err != nil || !result.publicTestSwagger {
+					t.Fatal("valid test Swagger configuration rejected")
+				}
+			} else if err == nil {
+				t.Fatal("unsafe Swagger configuration accepted")
+			}
+		})
+	}
+}
+
+func TestAnonymousTestConfigurationRejectsProductionAndRequiresHTTPS(t *testing.T) {
+	for _, scenario := range []string{"valid", "production", "http", "missing-host", "missing-secret"} {
+		t.Run(scenario, func(t *testing.T) {
+			values := validEnvironment()
+			values["AUTH_GATEWAY_MODE"] = modeAnonymousTest
+			delete(values, "AUTH_GATEWAY_REPLAY_STORE")
+			switch scenario {
+			case "production":
+				values["HELSEID_AUTHORITY"] = "https://helseid-sts.nhn.no"
+			case "http":
+				values["AUTH_GATEWAY_EXTERNAL_SCHEME"] = "http"
+			case "missing-host":
+				delete(values, "AUTH_GATEWAY_EXTERNAL_HOST")
+			case "missing-secret":
+				delete(values, "AUTH_GATEWAY_SHARED_SECRET")
+			}
+			_, err := loadConfigFrom(environmentGetter(values))
+			if (err == nil) != (scenario == "valid") {
+				t.Fatalf("unexpected validation outcome for %s: %v", scenario, err)
+			}
+		})
+	}
+}

@@ -165,3 +165,63 @@ func assertOperationOutcome(t *testing.T, response *httptest.ResponseRecorder, e
 		t.Fatalf("unexpected OperationOutcome: %#v", body)
 	}
 }
+
+func TestPublicSwaggerOnlyBypassesAuthenticationForExactReadOnlyDocs(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		response.WriteHeader(http.StatusNoContent)
+	}))
+	defer upstream.Close()
+	upstreamURL, _ := url.Parse(upstream.URL)
+	for _, enabled := range []bool{false, true} {
+		gateway := newGatewayHandler(config{mode: modeAuthenticate, upstream: upstreamURL,
+			externalScheme: "https", publicTestSwagger: enabled}, &authenticator{externalHost: "public.example"})
+		for _, path := range []string{"/swagger", "/swagger/", "/swagger/index.html", "/swagger/index.js", "/swagger/index.css",
+			"/swagger/swagger-ui.css", "/swagger/swagger-ui-bundle.js", "/swagger/swagger-ui-standalone-preset.js",
+			"/swagger/favicon-16x16.png", "/swagger/favicon-32x32.png", "/swagger/test-auth.js",
+			"/swagger/v1/swagger.json", "/openapi/v1.json",
+			"/fhir/metadata", "/fhir/Patient/1", "/test/patient-context/demo",
+			"/swagger/../fhir/Patient/1", "/swagger%2fv1/swagger.json", "/swagger/other", "/openapi/other.json"} {
+			for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodPost} {
+				request := httptest.NewRequest(method, "https://public.example"+path, nil)
+				response := httptest.NewRecorder()
+				gateway.ServeHTTP(response, request)
+				expected := http.StatusUnauthorized
+				if enabled && (method == http.MethodGet || method == http.MethodHead) &&
+					!strings.Contains(path, "..") && !strings.Contains(path, "%") &&
+					!strings.Contains(path, "other") && (strings.HasPrefix(path, "/swagger") || path == "/openapi/v1.json") {
+					expected = http.StatusNoContent
+				}
+				if response.Code != expected {
+					t.Fatalf("enabled=%v %s %s: got %d, want %d", enabled, method, path, response.Code, expected)
+				}
+			}
+		}
+	}
+}
+
+func TestAnonymousTestForwardsSearchWithoutConsumerCredentials(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if request.Header.Get("Authorization") != "" || request.Header.Get("DPoP") != "" {
+			t.Error("anonymous test mode forwarded consumer credentials")
+		}
+		if request.Method != http.MethodPost || request.URL.Path != "/fhir/Patient/_search" {
+			t.Error("request target changed")
+		}
+		response.WriteHeader(http.StatusNoContent)
+	}))
+	defer upstream.Close()
+	upstreamURL, _ := url.Parse(upstream.URL)
+	gateway := newGatewayHandler(config{mode: modeAnonymousTest, upstream: upstreamURL, externalScheme: "https"}, nil)
+	for _, withCredentials := range []bool{false, true} {
+		request := httptest.NewRequest(http.MethodPost, "https://public.example/fhir/Patient/_search", strings.NewReader("identifier=invalid"))
+		if withCredentials {
+			request.Header.Set("Authorization", "DPoP stale-test-token")
+			request.Header.Set("DPoP", "stale-proof")
+		}
+		response := httptest.NewRecorder()
+		gateway.ServeHTTP(response, request)
+		if response.Code != http.StatusNoContent {
+			t.Fatalf("got %d, want 204", response.Code)
+		}
+	}
+}

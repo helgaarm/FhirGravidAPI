@@ -11,7 +11,16 @@ Autentisert drift krever:
 
 I lokal `DevelopmentTestMode` mot DHG Test erstatter HelseID TEST-tokenverktøyet de to private JWK-ene når `HelseIdTestToken:Enabled=true`. Denne flyten krever en autentiseringsnøkkel og en registrert syntetisk testidentitet.
 
+For en autentisert, hostet testinstans kan `HelseIdTestToken:AllowAuthenticatedHosting=true` brukes i `Staging` mot DHG Test. Dette erstatter bare utgående DHG-autorisasjon med den konfigurerte syntetiske testidentiteten. Innkommende HelseID/DPoP beholdes, og `DevelopmentTestMode` må være deaktivert. Se [Azure-testpublisering](azure-test-deployment.md).
+
 ## Autentisert flyt
+
+Azure-testinstansen bruker nå `HelseIdTestToken:AllowAnonymousHosting=true` og
+gatewaymodus `anonymous-test`. Konsumentene trenger ingen innlogging eller nøkler.
+Denne modusen krever `Staging`, DHG Test, aktivert TEST-tokenverktøy og
+`AllowAuthenticatedHosting=false`. Azure beholder TTT-nøkkelen og den syntetiske
+helsepersonellkonfigurasjonen; utgående DHG-kall bruker fortsatt HelseID/DPoP.
+Flyten nedenfor beskriver autentisert drift, ikke den anonyme Azure-testinstansen.
 
 1. Klienten sender et HelseID-tilgangstoken og et DPoP-bevis til gatewayen.
 2. Gatewayen validerer token, tilgangsomfang, DPoP-bevis og gjenbruk av bevis.
@@ -106,7 +115,8 @@ DPoP-bevisets `htu` må peke på `https://<AUTH_GATEWAY_EXTERNAL_HOST>/<sti-og-s
     <tr><th width="50%" scope="col">Tilgangsvei</th><th width="50%" scope="col">Resultat</th></tr>
   </thead>
   <tbody>
-    <tr><td>Gateway i <code>authenticate</code>-modus</td><td>Alle ruter unntatt helsesjekkene krever HelseID-token og DPoP-bevis</td></tr>
+    <tr><td>Gateway i <code>authenticate</code>-modus</td><td>Krever HelseID-token og DPoP-bevis; helsesjekker og eksplisitt offentlig testdokumentasjon er unntatt</td></tr>
+    <tr><td>Azure Test i <code>anonymous-test</code>-modus</td><td>Swagger, OpenAPI og FHIR er anonyme; utgående DHG-kall bruker HelseID Test</td></tr>
     <tr><td>Direkte API i lokal <code>DevelopmentTestMode</code></td><td>Swagger, OpenAPI og FHIR-rutene er anonyme</td></tr>
     <tr><td>Direkte API uten testmodus</td><td><code>GET /<wbr>fhir/<wbr>metadata</code> er anonymt; kliniske FHIR-ruter krever et gatewayvalidert token</td></tr>
   </tbody>

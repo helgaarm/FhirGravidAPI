@@ -18,17 +18,22 @@ const (
 )
 
 type gatewayHandler struct {
-	mode        string
-	auth        *authenticator
-	proxy       *httputil.ReverseProxy
-	upstream    *url.URL
-	readyClient *http.Client
+	mode              string
+	auth              *authenticator
+	proxy             *httputil.ReverseProxy
+	upstream          *url.URL
+	readyClient       *http.Client
+	publicTestSwagger bool
 }
 
 func newGatewayHandler(cfg config, auth *authenticator) *gatewayHandler {
 	proxy := httputil.NewSingleHostReverseProxy(cfg.upstream)
 	originalDirector := proxy.Director
 	proxy.Director = func(request *http.Request) {
+		if cfg.mode == modeAnonymousTest {
+			request.Header.Del("Authorization")
+			request.Header.Del("DPoP")
+		}
 		originalHost := request.Host
 		request.Header.Del(gatewaySecretHeader)
 		request.Header.Del("Forwarded")
@@ -53,11 +58,12 @@ func newGatewayHandler(cfg config, auth *authenticator) *gatewayHandler {
 	}
 
 	return &gatewayHandler{
-		mode:        cfg.mode,
-		auth:        auth,
-		proxy:       proxy,
-		upstream:    cfg.upstream,
-		readyClient: &http.Client{Timeout: 3 * time.Second},
+		mode:              cfg.mode,
+		auth:              auth,
+		proxy:             proxy,
+		upstream:          cfg.upstream,
+		readyClient:       &http.Client{Timeout: 3 * time.Second},
+		publicTestSwagger: cfg.publicTestSwagger,
 	}
 }
 
@@ -102,7 +108,7 @@ func (handler *gatewayHandler) ServeHTTP(response http.ResponseWriter, request *
 		return
 	}
 
-	if handler.mode == modeAuthenticate {
+	if handler.mode == modeAuthenticate && !(handler.publicTestSwagger && isPublicSwaggerRequest(request)) {
 		if err := handler.auth.authenticate(request); err != nil {
 			authError, ok := err.(*authenticationError)
 			if !ok {
@@ -125,6 +131,22 @@ func (handler *gatewayHandler) ServeHTTP(response http.ResponseWriter, request *
 	}
 
 	handler.proxy.ServeHTTP(response, request)
+}
+
+// Only documentation and bundled UI assets are public. No FHIR or token endpoints.
+func isPublicSwaggerRequest(request *http.Request) bool {
+	if (request.Method != http.MethodGet && request.Method != http.MethodHead) || request.URL.EscapedPath() != request.URL.Path {
+		return false
+	}
+	switch request.URL.Path {
+	case "/swagger", "/swagger/", "/swagger/index.html", "/swagger/index.js", "/swagger/index.css",
+		"/swagger/swagger-ui.css", "/swagger/swagger-ui-bundle.js", "/swagger/swagger-ui-standalone-preset.js",
+		"/swagger/favicon-16x16.png", "/swagger/favicon-32x32.png", "/swagger/test-auth.js",
+		"/swagger/v1/swagger.json", "/openapi/v1.json":
+		return true
+	default:
+		return false
+	}
 }
 
 func allowedGatewayMethod(method string) bool {

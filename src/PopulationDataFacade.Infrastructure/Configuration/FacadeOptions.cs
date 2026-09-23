@@ -40,6 +40,9 @@ public sealed class HelseIdTestTokenOptions
 {
     public const string SectionName = "HelseIdTestToken";
     public bool Enabled { get; set; }
+    public bool AllowAuthenticatedHosting { get; set; }
+    public bool AllowAnonymousHosting { get; set; }
+    public const string AnonymousHostedSubject = "hosted-dhg-test";
     public Uri Endpoint { get; set; } = new("https://helseid-ttt.test.nhn.no/v2/create-test-token-with-key");
     public string AuthKey { get; set; } = string.Empty;
     public string Audience { get; set; } = "nhn:maternity-record";
@@ -168,8 +171,8 @@ public sealed class HelseIdTestTokenOptionsValidator : IValidateOptions<HelseIdT
         if (!options.Enabled) return ValidateOptionsResult.Success;
 
         var failures = new List<string>();
-        if (!developmentTestModeEnabled())
-            failures.Add("HelseIdTestToken can be enabled only together with DevelopmentTestMode.");
+        if (!developmentTestModeEnabled() && !options.AllowAuthenticatedHosting && !options.AllowAnonymousHosting)
+            failures.Add("HelseIdTestToken requires DevelopmentTestMode or explicit Staging test hosting.");
         if (!dhgEnvironment().Equals("Test", StringComparison.OrdinalIgnoreCase))
             failures.Add("HelseIdTestToken can be enabled only for DHG Test.");
         if (options.Endpoint is null || !options.Endpoint.IsAbsoluteUri || options.Endpoint.Scheme != Uri.UriSchemeHttps ||

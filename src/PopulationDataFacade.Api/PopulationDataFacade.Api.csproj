@@ -3,6 +3,7 @@
     <UserSecretsId>PopulationDataFacade.Api-2ef8f39a-5bd2-4a31-8abc-8921706566a7</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Swagger/test-auth.js" />
     <ProjectReference Include="../PopulationDataFacade.Core/PopulationDataFacade.Core.csproj" />
     <ProjectReference Include="../PopulationDataFacade.Infrastructure/PopulationDataFacade.Infrastructure.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />

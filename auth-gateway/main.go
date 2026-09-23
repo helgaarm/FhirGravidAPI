@@ -40,7 +40,7 @@ func run() error {
 		}
 		defer replays.close()
 		auth = newAuthenticator(tokens, replays, cfg.externalScheme, cfg.externalHost, cfg.requiredScope)
-	} else {
+	} else if cfg.mode == modePassthrough {
 		log.Print("auth gateway is running in explicit passthrough mode")
 	}
 

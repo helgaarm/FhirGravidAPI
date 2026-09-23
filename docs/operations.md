@@ -13,7 +13,7 @@
     <tr><td><code>AuthGateway</code></td><td><code>SharedSecret</code>, minst 32 byte og lik <code>AUTH_GATEWAY_SHARED_SECRET</code></td></tr>
     <tr><td><code>PatientContext</code></td><td>Headernavn, levetid, <code>PatientIdHmacKey</code> og testaliaser</td></tr>
     <tr><td><code>DevelopmentTestMode</code></td><td>Lokal anonym testmodus og fast testsubjekt</td></tr>
-    <tr><td><code>Swagger</code></td><td><code>EnabledInProduction</code>; standardverdien er <code>false</code></td></tr>
+    <tr><td><code>Swagger</code></td><td><code>EnabledInProduction</code> og <code>PublicTestDocumentation</code>; begge er <code>false</code> som standard</td></tr>
     <tr><td><code>ReverseProxy</code></td><td><code>ForwardedHeadersEnabled</code></td></tr>
     <tr><td>OpenTelemetry</td><td>Standardvariabler med prefikset <code>OTEL_</code></td></tr>
   </tbody>
@@ -23,7 +23,15 @@ Oppstart avvises ved manglende sikkerhetskonfigurasjon, ukjent `Dhg:Environment`
 
 Utenfor `DevelopmentTestMode` kreves en Base64-kodet `PatientContext:PatientIdHmacKey` på minst 32 byte. `DevelopmentTestMode:Enabled=true` krever `Development`, DHG Test, en loopback-lytter og en kjent loopback-motpart. `HelseIdTestToken:Enabled=true` krever i tillegg en `.test.nhn.no`-URL, autentiseringsnøkkel, klient-ID og en fullstendig syntetisk testidentitet.
 
+`HelseIdTestToken:AllowAuthenticatedHosting=true` tillater TEST-tokenverktøyet i `Staging` mot DHG Test med `DevelopmentTestMode:Enabled=false`. FHIR krever fortsatt gatewayvalidert HelseID. Swagger/OpenAPI krever også autentisering med mindre `Swagger:PublicTestDocumentation=true` er eksplisitt aktivert sammen med gatewayens testdokumentasjonsflagg. Oppstart avvises i produksjon eller ved blanding med anonym utviklingsmodus. Se [Azure-testpublisering og Swagger](azure-test-deployment.md).
+
 ## Auth-gateway
+
+Den publiserte Azure-testinstansen bruker `HelseIdTestToken:AllowAnonymousHosting=true`,
+`AllowAuthenticatedHosting=false` og gatewaymodus `anonymous-test`. Swagger og FHIR
+kan brukes uten konsumentlegitimasjon. API-et krever `Staging`, DHG Test og aktivert
+TEST-tokenverktøy; modusen avvises i produksjon og ved blanding med lokal utviklingsmodus.
+Gatewayen krever HelseID Test og ekstern HTTPS. Utgående DHG-kall beholder HelseID/DPoP.
 
 Gatewayen konfigureres med miljøvariabler:
 
@@ -34,7 +42,8 @@ Gatewayen konfigureres med miljøvariabler:
   <tbody>
     <tr><td><code>AUTH_GATEWAY_LISTEN_ADDR</code></td><td>HTTP-lytter; standard <code>:8080</code></td></tr>
     <tr><td><code>AUTH_GATEWAY_UPSTREAM_URL</code></td><td>HTTP-loopback uten sti, spørring eller legitimasjon; standard <code>http:/<wbr>/<wbr>127.<wbr>0.<wbr>0.<wbr>1:8081</code></td></tr>
-    <tr><td><code>AUTH_GATEWAY_MODE</code></td><td><code>authenticate</code> validerer HelseID og DPoP. <code>passthrough</code> videresender uten autentisering og har ingen miljøsperre</td></tr>
+    <tr><td><code>AUTH_GATEWAY_MODE</code></td><td><code>authenticate</code> validerer HelseID og DPoP. <code>anonymous-test</code> tillater anonyme testkall og krever HelseID Test/HTTPS. <code>passthrough</code> videresender uten autentisering og har ingen miljøsperre</td></tr>
+    <tr><td><code>AUTH_GATEWAY_PUBLIC_TEST_SWAGGER</code></td><td>Standard <code>false</code>. Åpner lesing av Swagger/OpenAPI-filer i autentisert testmodus; krever HelseID Test</td></tr>
     <tr><td><code>AUTH_GATEWAY_EXTERNAL_SCHEME</code></td><td>Må være <code>https</code> i autentisert modus; aktiverer ikke TLS</td></tr>
     <tr><td><code>AUTH_GATEWAY_EXTERNAL_HOST</code></td><td>Offentlig vertsnavn som må samsvare med innkommende <code>Host</code></td></tr>
     <tr><td><code>AUTH_GATEWAY_SHARED_SECRET</code></td><td>Intern hemmelighet på minst 32 byte</td></tr>
@@ -57,6 +66,8 @@ Bare `GET`, `HEAD` og `POST` godtas. Forespørselskroppen er begrenset til 1 MiB
   </thead>
   <tbody>
     <tr><td>Gateway i <code>authenticate</code>-modus</td><td>HelseID og DPoP</td><td>HelseID og DPoP</td><td>HelseID og DPoP</td></tr>
+    <tr><td>Azure Test med eksplisitt offentlig dokumentasjon</td><td>HelseID og DPoP</td><td>HelseID og DPoP</td><td>Anonym lesing; Try it out bruker kortlivet testtoken og DPoP</td></tr>
+    <tr><td>Publisert Azure Test med <code>AllowAnonymousHosting</code></td><td>Anonym</td><td>Anonym; syntetiske DHG Test-pasienter</td><td>Anonym, inkludert Try it out</td></tr>
     <tr><td>Direkte API i lokal <code>DevelopmentTestMode</code></td><td>Anonym</td><td>Anonym</td><td>Anonym</td></tr>
     <tr><td>Direkte API uten testmodus</td><td>Anonym</td><td>Krever gatewayvalidert HelseID-token</td><td>Anonymt utenfor produksjon; deaktivert som standard i produksjon</td></tr>
   </tbody>

@@ -24,7 +24,7 @@ public sealed class PatientContextHeaderOperationFilter(
                 [identifierName] = new()
                 {
                     Type = "string",
-                    Description = "NIN sendes i form body og returneres aldri. Krever HelseID utenfor lokal DevelopmentTestMode."
+                    Description = "NIN sendes i form body og returneres aldri."
                 }
             };
             if (path.StartsWith("fhir/Observation/", StringComparison.OrdinalIgnoreCase))

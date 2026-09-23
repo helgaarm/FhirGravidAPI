@@ -13,3 +13,5 @@ coverage
 *.jwk
 .env
 appsettings.*.local.json
+artifacts
+.tmp

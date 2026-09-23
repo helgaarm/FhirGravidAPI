@@ -183,6 +183,7 @@ public sealed class PatientRequestContextFactory(
     IPatientIdPseudonymizer patientIdPseudonymizer,
     IOptions<PatientContextOptions> options,
     IOptions<DevelopmentTestModeOptions> developmentTestMode,
+    IOptions<HelseIdTestTokenOptions> testTokenOptions,
     IHostEnvironment hostEnvironment)
 {
     public PatientRequestContext Create(HttpContext httpContext, string requestedPatientId)
@@ -202,13 +203,15 @@ public sealed class PatientRequestContextFactory(
         var payload = tokenService.Read(values[0]!);
         var authenticatedSubject = developmentTestMode.Value.Enabled
             ? developmentTestMode.Value.Subject
-            : httpContext.User.FindFirst("sub")?.Value;
+            : testTokenOptions.Value.AllowAnonymousHosting
+                ? HelseIdTestTokenOptions.AnonymousHostedSubject
+                : httpContext.User.FindFirst("sub")?.Value;
         if (string.IsNullOrWhiteSpace(authenticatedSubject) ||
             !string.Equals(payload.AuthenticatedSubject, authenticatedSubject, StringComparison.Ordinal))
             throw new PopulationDataException(PopulationErrorKind.Forbidden, "The patient context is not valid for this authenticated subject.");
 
         var subjectToken = string.Empty;
-        if (!developmentTestMode.Value.Enabled)
+        if (!developmentTestMode.Value.Enabled && !testTokenOptions.Value.AllowAnonymousHosting)
             subjectToken = ReadSubjectToken(httpContext);
 
         return new PatientRequestContext(
@@ -229,6 +232,13 @@ public sealed class PatientRequestContextFactory(
 
         if (developmentTestMode.Value.Enabled)
             return CreateForConfiguredTestNin(httpContext, nationalIdentityNumber);
+
+        if (testTokenOptions.Value.AllowAnonymousHosting && hostEnvironment.IsStaging())
+            return new PatientRequestContext(
+                patientIdPseudonymizer.CreateLogicalId(nationalIdentityNumber),
+                nationalIdentityNumber,
+                string.Empty,
+                httpContext.TraceIdentifier);
 
         if (string.IsNullOrWhiteSpace(httpContext.User.FindFirst("sub")?.Value))
             throw new PopulationDataException(
