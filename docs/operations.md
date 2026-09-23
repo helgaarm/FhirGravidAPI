@@ -45,7 +45,7 @@ Gatewayen konfigureres med miljøvariabler:
     <tr><td><code>AUTH_GATEWAY_MODE</code></td><td><code>authenticate</code> validerer HelseID og DPoP. <code>anonymous-test</code> tillater anonyme testkall og krever HelseID Test/HTTPS. <code>passthrough</code> videresender uten autentisering og har ingen miljøsperre</td></tr>
     <tr><td><code>AUTH_GATEWAY_PUBLIC_TEST_SWAGGER</code></td><td>Standard <code>false</code>. Åpner lesing av Swagger/OpenAPI-filer i autentisert testmodus; krever HelseID Test</td></tr>
     <tr><td><code>AUTH_GATEWAY_EXTERNAL_SCHEME</code></td><td>Må være <code>https</code> i autentisert modus; aktiverer ikke TLS</td></tr>
-    <tr><td><code>AUTH_GATEWAY_EXTERNAL_HOST</code></td><td>Offentlig vertsnavn som må samsvare med innkommende <code>Host</code></td></tr>
+    <tr><td><code>AUTH_GATEWAY_EXTERNAL_HOST</code></td><td>Offentlig vertsnavn; gatewayens kontroll mot innkommende <code>Host</code> utføres i autentisert modus</td></tr>
     <tr><td><code>AUTH_GATEWAY_SHARED_SECRET</code></td><td>Intern hemmelighet på minst 32 byte</td></tr>
     <tr><td><code>AUTH_GATEWAY_REPLAY_STORE</code></td><td><code>memory</code> i det dokumenterte enkeltprosessoppsettet</td></tr>
     <tr><td><code>AUTH_GATEWAY_SINGLE_REPLICA</code></td><td><code>true</code> i det dokumenterte enkeltprosessoppsettet</td></tr>
@@ -55,6 +55,8 @@ Gatewayen konfigureres med miljøvariabler:
 </table>
 
 Gatewayen terminerer ikke TLS. Den konfigurerte oppstrømsadressen må være loopback. Klientstyrte proxyheadere og den interne gatewayheaderen fjernes før videresending.
+
+Anonym Azure Test bruker i tillegg API-ets konfigurerte `AllowedHosts` og loopback-binding. Innkommende JWT-/DPoP-validering og API-ets kontroll av gatewayhemmeligheten gjelder autentisert modus. `HelseId:FacadeScope` og gatewayens `HELSEID_SCOPE` må samsvare der; standard scope er `nhn:population-data-facade/read`. `population.read` er API-ets interne policynavn.
 
 Bare `GET`, `HEAD` og `POST` godtas. Forespørselskroppen er begrenset til 1 MiB. Lese- og skrivetidsgrensene er henholdsvis 15 og 60 sekunder.
 
@@ -66,10 +68,10 @@ Bare `GET`, `HEAD` og `POST` godtas. Forespørselskroppen er begrenset til 1 MiB
   </thead>
   <tbody>
     <tr><td>Gateway i <code>authenticate</code>-modus</td><td>HelseID og DPoP</td><td>HelseID og DPoP</td><td>HelseID og DPoP</td></tr>
-    <tr><td>Azure Test med eksplisitt offentlig dokumentasjon</td><td>HelseID og DPoP</td><td>HelseID og DPoP</td><td>Anonym lesing; Try it out bruker kortlivet testtoken og DPoP</td></tr>
+    <tr><td>Separat autentisert testmodus med offentlig dokumentasjon</td><td>HelseID og DPoP</td><td>HelseID og DPoP</td><td>Anonym lesing; Try it out bruker kortlivet testtoken og DPoP</td></tr>
     <tr><td>Publisert Azure Test med <code>AllowAnonymousHosting</code></td><td>Anonym</td><td>Anonym; syntetiske DHG Test-pasienter</td><td>Anonym, inkludert Try it out</td></tr>
     <tr><td>Direkte API i lokal <code>DevelopmentTestMode</code></td><td>Anonym</td><td>Anonym</td><td>Anonym</td></tr>
-    <tr><td>Direkte API uten testmodus</td><td>Anonym</td><td>Krever gatewayvalidert HelseID-token</td><td>Anonymt utenfor produksjon; deaktivert som standard i produksjon</td></tr>
+    <tr><td>Direkte API i ordinær autentisert drift</td><td>Anonym</td><td>Krever gatewayvalidert HelseID-token</td><td>Anonymt utenfor produksjon; deaktivert som standard i produksjon</td></tr>
   </tbody>
 </table>
 
@@ -98,8 +100,31 @@ Token, DPoP-bevis, autentiseringsnøkkel og DHG-svar legges ikke i egendefinerte
     <tr><td>Forespørselskropp over 1 MiB</td><td>413</td><td><code>too-costly</code></td></tr>
     <tr><td>Gatewayen får ikke kontakt med API-et</td><td>502</td><td><code>exception</code></td></tr>
     <tr><td>Konfigurasjonsfeil</td><td>500</td><td><code>exception</code></td></tr>
-    <tr><td>HelseID- eller DHG-feil</td><td>503</td><td><code>transient</code> eller <code>processing</code></td></tr>
+    <tr><td>HelseID/DHG er utilgjengelig, tidsavbrudd eller ugyldig DHG-kontrakt</td><td>503</td><td><code>transient</code></td></tr>
   </tbody>
 </table>
 
 Rå feildetaljer fra HelseID og DHG returneres ikke. En uventet 500-feil inneholder en korrelasjons-ID.
+
+Den genererte responsmetadataen er ufullstendig i begge OpenAPI-dokumentene. «Undocumented» i Swagger betyr derfor ikke at feilen er ukjent for implementasjonen. Se [API-kontrakt og feil](api-contract.md).
+
+## Feilsøking når metadata virker, men pasientsøk feiler
+
+`/fhir/metadata` lager en CapabilityStatement uten DHG-kall. `/health/live` og `/health/ready` tester prosessene og forbindelsen fra gatewayen til API-et. Swagger, metadata og readiness kan derfor virke samtidig som utgående HelseID- eller DHG-kall feiler.
+
+1. Registrer UTC-tid, HTTP-status, operasjon og responsens `X-Correlation-ID`. Finn samme korrelasjons-ID i API-loggen; kontrollerte feil logges med feilklasse. Del ikke NIN, token, pasientkontekst, nøkler, rå svar eller skjermbilder med kliniske data.
+2. Kontroller aktiv og klar Azure-revisjon, image-tagger og tilgangsmodus. Sammenlign DHG-miljø/base-URL, HelseID-/TTT-endepunkt, audience, scope, tidsgrenser og referanser til hemmeligheter med oppsettet som virker. Ved sammenligning av hemmelige verdier rapporteres bare om de er like, aldri selve verdiene.
+3. Kontroller DNS, TCP/HTTPS og sertifikatvalidering fra miljøet som feiler. For DHG Test kan `/api/maternity-record/ping` på den konfigurerte DHG-verten brukes uten pasientidentifikator. Behold TLS-validering og bruk korte tidsgrenser. Et ping-svar tester nettverk/tjeneste, ikke autorisasjon eller pasienttilgang. Ikke bytt til produksjon som feilsøkingstiltak.
+4. Skill mellom feil ved HelseID TEST-tokenutstedelse, DHG-transport og DHG-avvisning. En nettverksfeil, et tidsavbrudd og et upstream HTTP-svar har ulike kontrollerte feilmeldinger. En `401` eller `403` kan komme fra DHG også når konsumentkallet er anonymt. `503` kan også skyldes kontraktbrudd; sjekk feilklasse og operasjon før årsaken konkluderes. TEST-tokenverktøyet kan ikke besvare en DHG DPoP-nonce-utfordring.
+5. Gjør ett kontrollert POST-søk for en godkjent syntetisk DHG Test-pasient. Bruk om nødvendig samme testpasient lokalt og i Azure tett i tid. Behold responsen i minnet og noter bare status, ressursklasse og korrelasjons-ID. Et vellykket Patient-søk verifiserer både DHG-status, aktiv post og mapping. Et ugyldig identifikatorsøk med `400` tester bare inputvalidering.
+6. Hvis forbindelsen avbrytes uten HTTP-svar eller feilen opptrer fra flere miljøer, samle sanert diagnostikk for DHG-/nettverksansvarlig. Nytt vellykket forsøk uten konfigurasjonsendring er forenlig med en midlertidig feil, men fastslår ikke den presise årsaken. Bekreft gjenopprettet datatilgang med et nytt kontrollert søk.
+
+En utvikler med repositoryet kan teste anonym Azure-tilgang slik; hjelperen spør skjult etter den syntetiske identifikatoren:
+
+```powershell
+$metadata = ./scripts/Invoke-FhirTestApi.ps1 -Resource Metadata
+$patientSearch = ./scripts/Invoke-FhirTestApi.ps1 -Resource Patient
+$patientSearch.resourceType # Bundle ved vellykket søk; ikke skriv hele svaret
+```
+
+Oppgi ved publisering om bare Swagger/prosessjekker eller også DHG-datatilgang er verifisert.

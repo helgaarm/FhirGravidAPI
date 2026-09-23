@@ -19,6 +19,10 @@ POST-søk krever ingen `X-Patient-Context`. GET-operasjoner for pasientdata krev
 fortsatt en beskyttet pasientkontekst. Azure-oppsettet har ingen testaliaser, så
 bruk POST `_search` for pasientsøk.
 
+Identifikatoren må bestå av nøyaktig elleve ASCII-sifre. Det er ingen støtte for identifikatorsystem eller `system|value`; fasaden kontrollerer heller ikke kontrollsifre eller identifikatortype. Se [identifikatorformat og ID-er](patient-context-testing.md#identifikatorformat-og-id-er). Samme identifikator og samme servernøkkel gir samme pseudonyme `Patient.id`. Morens Patient kan inneholde navn og adresse fra DHG, men NIN utelates.
+
+Bruk `/swagger/v1/swagger.json` som primær generert forespørselskontrakt. `/openapi/v1.json` mangler foreløpig påkrevde søkekropper og pasientkontekstheadere. Begge spesifikasjonene mangler noen feilsvar, inkludert `503`. Se [API-kontrakt og feil](api-contract.md).
+
 ## Tilgang og utgående DHG-kall
 
 Den publiserte testinstansen tillater anonyme Swagger- og FHIR-kall. Brukerinnlogging
@@ -75,6 +79,7 @@ endres ikke.
 4. Kontroller at siste revisjon er klar, Swagger med alle ressurser og
    `/fhir/metadata` returnerer 200 uten Authorization/DPoP. Et POST-søk med ugyldig
    identifikator skal returnere 400 før DHG kontaktes.
+5. Verifiser datatilgangen separat med ett kontrollert POST-søk mot en godkjent syntetisk DHG Test-pasient. Registrer HTTP-status, ressursklasse og korrelasjons-ID; ikke lagre pasientidentifikator eller klinisk svar i logger. Hvis dette ikke er utført, rapporteres DHG-datatilgang som ikke verifisert.
 
 Publiseringsskriptet bruker eksisterende .NET user-secrets bare for serverens
 DHG-konfigurasjon. Den midlertidige parameterfilen slettes i `finally`. Eksisterende
@@ -82,3 +87,5 @@ interne gateway- og pasient-ID-nøkler bevares ved oppdatering.
 
 Appen har én replika. Omstart kan ugyldiggjøre beskyttede pasientkontekster.
 Readiness bekrefter prosessene, ikke DHG-tilgang.
+
+Hvis Swagger og metadata virker, men pasientsøk feiler, følg [DHG-feilsøkingen](operations.md#feilsøking-når-metadata-virker-men-pasientsøk-feiler). En grønn Container App-revisjon eller `200` fra `/fhir/metadata` er ikke en test av utgående DHG-autorisasjon eller pasientoppslag.

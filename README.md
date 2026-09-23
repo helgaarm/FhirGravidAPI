@@ -4,8 +4,8 @@ En skrivebeskyttet .NET 9-fasade som henter det aktive digitale helsekortet fra 
 
 ## Løsningen
 
-- `auth-gateway` validerer HelseID-tilgangstoken, DPoP-bevis, tilgangsomfang og gjenbruk av bevis før videresending til det private API-et.
-- `PopulationDataFacade.Api` validerer JWT-et på nytt, krever gatewayens interne hemmelighet, åpner en kortlivet pasientkontekst og returnerer FHIR JSON.
+- `auth-gateway` videresender til det private API-et. I autentisert modus valideres HelseID-tilgangstoken, DPoP-bevis, tilgangsomfang og gjenbruk av bevis.
+- `PopulationDataFacade.Api` håndterer tilgangsmodus, pasientkontekst og FHIR JSON. JWT-et og gatewayens interne hemmelighet valideres i autentisert modus.
 - `PopulationDataFacade.Core` inneholder kildeuavhengige modeller og FHIR-mapping.
 - `PopulationDataFacade.Infrastructure` inneholder DHG-kontrakter, HelseID-tokenutveksling, DPoP, HTTP-klient og DHG-mapping.
 - `tests` inneholder kontraktstester, mappingtester og HTTP-integrasjonstester.
@@ -24,7 +24,9 @@ POST /fhir/Encounter/_search       patient.identifier={nin}
 POST /fhir/CareTeam/_search        patient.identifier={nin}
 ```
 
-POST `_search` mottar fødselsnummeret i en `application/x-www-form-urlencoded`-kropp på maksimalt 4096 byte og bruker ikke `X-Patient-Context`. Ordinær autentisert drift krever et gyldig HelseID-token og DPoP-bevis med tilgangsomfanget `population.read`. Lokal `DevelopmentTestMode` og eksplisitt `AllowAnonymousHosting` i Azure Test tillater anonyme konsumentkall. Utenfor lokal `DevelopmentTestMode` lager fasaden en pseudonym `Patient.id` med HMAC. I lokal `DevelopmentTestMode` godtas bare fødselsnumre fra konfigurerte syntetiske aliaser.
+POST `_search` mottar fødselsnummeret i en `application/x-www-form-urlencoded`-kropp på maksimalt 4096 byte og bruker ikke `X-Patient-Context`. Ordinær autentisert drift krever et gyldig HelseID-token og DPoP-bevis med konfigurert OAuth-tilgangsomfang, som standard `nhn:population-data-facade/read`. Lokal `DevelopmentTestMode` og eksplisitt `AllowAnonymousHosting` i Azure Test tillater anonyme konsumentkall. Utenfor lokal `DevelopmentTestMode` lager fasaden en pseudonym `Patient.id` med HMAC. I lokal `DevelopmentTestMode` godtas bare fødselsnumre fra konfigurerte syntetiske aliaser.
+
+Identifikatoren må være nøyaktig elleve ASCII-sifre. Det finnes ingen støtte for identifikatorsystem eller `system|value`. Fasaden kontrollerer ikke kontrollsifre eller identifikatortype. Se [identifikatorformat og ID-er](docs/patient-context-testing.md#identifikatorformat-og-id-er). Morens `Patient` kan inneholde navn og adresse fra DHG, men NIN returneres ikke i `Patient.identifier`.
 
 GET-søk med fødselsnummer i URL støttes ikke. Se [pasient-ID og beskyttet testkontekst](docs/patient-context-testing.md) og [FHIR-eksempler](examples/fhir-queries.md).
 
@@ -36,11 +38,12 @@ FHIR-terminologien bruker NLK, SNOMED CT, Volven, LOINC og UCUM. Fasaden publise
 
 ## Forutsetninger
 
+Dette gjelder utvikling og serveroppsett. Konsumenter av den publiserte anonyme [Azure-testinstansen](docs/azure-test-deployment.md) trenger bare URL-en og en godkjent syntetisk testpasient for pasientsøk.
+
 - .NET SDK 9.0.317 eller nyere kompatibel 9.0-SDK
 - Go 1.25 eller nyere for lokal bygging/testing av auth-gatewayen
-- klient registrert i HelseID Test for token exchange til `nhn:maternity-record`
-- API-registrering for fasadens målgruppe og tilgangsomfang
-- to private JWK-er: én til `private_key_jwt` og én til DPoP. Den lokale TEST-tokenflyten bruker i stedet HelseID TEST-tokenverktøyet
+- ved ordinær autentisert drift: klient registrert i HelseID Test for token exchange til `nhn:maternity-record` og API-registrering for fasadens målgruppe og tilgangsomfang
+- ved ordinær tokenutveksling: to private JWK-er, én til `private_key_jwt` og én til DPoP. Eksplisitte testmoduser kan bruke HelseID TEST-tokenverktøyet med nøkkel og konfigurert syntetisk identitet
 - syntetisk testperson som finnes i DHG Test
 
 De faktiske testendepunktene og DHG-kravene er dokumentert av NHN i [DHG miljøer](https://utviklerportal.nhn.no/informasjonstjenester/digitalt-helsekort-for-gravide/digitalt-helsekort-for-gravide-api/hit-maternity-record-api/docs/environmentsmd), [DHG autorisasjon](https://utviklerportal.nhn.no/informasjonstjenester/digitalt-helsekort-for-gravide/digitalt-helsekort-for-gravide-api/hit-maternity-record-api/docs/authorizationmd) og [HelseID token exchange](https://utviklerportal.nhn.no/informasjonstjenester/helseid/bruksmoenstre-og-eksempelkode/bruk-av-helseid/docs/teknisk-referanse/token_exchange_enmd).
@@ -61,7 +64,7 @@ $env:PatientContext__TestAliases__synthetic_1__NationalIdentityNumber = "<syntet
 
 `PatientContext:PatientIdHmacKey` er påkrevd utenfor `DevelopmentTestMode`. Verdien må være en Base64-kodet hemmelighet på minst 32 byte og være separat fra gatewayhemmeligheten, Data Protection-nøklene og de private HelseID-nøklene. Endring av nøkkelen endrer de pseudonyme FHIR-ID-ene.
 
-Testaliaser og `POST /test/patient-context/{alias}` er deaktivert i produksjon. Pasientkonteksten bindes til HelseID-subjektet; lokal `DevelopmentTestMode` bruker et fast testsubjekt. Repositoriet implementerer ingen produksjonsutsteder for `X-Patient-Context`. POST `_search` er en separat implementert flyt.
+Testaliaser og `POST /test/patient-context/{alias}` er deaktivert i produksjon. Pasientkonteksten bindes til HelseID-subjektet i autentisert modus, til et konfigurert fast testsubjekt lokalt og til `hosted-dhg-test` i anonym hosting. Azure-oppsettet har ingen testaliaser. Repositoriet implementerer ingen produksjonsutsteder for `X-Patient-Context`. POST `_search` er en separat implementert flyt.
 
 `LogicalId` er den lokale FHIR-ID-en, for eksempel `patient-test-1`. Den må følge formatet `[A-Za-z0-9.-]{1,64}`, være unik ved sammenligning som skiller mellom store og små bokstaver, og være forskjellig fra alle konfigurerte fødselsnumre. Aliasendepunktet returnerer verdien som `patientId` sammen med `patientContext`. Fødselsnummeret eksponeres ikke som FHIR-identifikator.
 
@@ -117,7 +120,7 @@ I Swagger:
 
 I lokal `DevelopmentTestMode` godtar de fire POST `_search`-operasjonene fødselsnummeret fra et konfigurert testalias. Fødselsnummeret sendes i forespørselskroppen. Returnerte FHIR-ressurser bruker aliasets `LogicalId` og inneholder ikke fødselsnummeret.
 
-I autentisert drift krever POST-operasjonene HelseID-tilgangsomfanget `population.read`, `PatientContext:PatientIdHmacKey` og et innkommende subjekttoken. DHGs kontroller av samtykke, personstatus og aktivt helsekort kjøres før FHIR-mapping.
+I autentisert drift krever POST-operasjonene det konfigurerte OAuth-tilgangsomfanget fra `HelseId:FacadeScope`, `PatientContext:PatientIdHmacKey` og et innkommende subjekttoken. Standard scope er `nhn:population-data-facade/read`; `population.read` er den interne autorisasjonspolicyen. DHGs kontroller av samtykke, personstatus og aktivt helsekort kjøres før FHIR-mapping.
 
 Modusen avvises ved oppstart utenfor lokal `Development` og mot annet enn DHG Test.
 
@@ -136,7 +139,7 @@ $env:ASPNETCORE_ENVIRONMENT = "Production"
 $env:Swagger__EnabledInProduction = "true"
 ```
 
-Når innstillingen er aktiv, krever `/swagger`, `/swagger/v1/swagger.json` og `/openapi/v1.json` et HelseID-token og DPoP-bevis med `population.read`. Manglende identitet gir `401`; manglende tilgangsomfang gir `403`.
+Når innstillingen er aktiv, krever `/swagger`, `/swagger/v1/swagger.json` og `/openapi/v1.json` et HelseID-token og DPoP-bevis med konfigurert scope, som standard `nhn:population-data-facade/read`. Manglende identitet gir `401`; manglende tilgangsomfang gir `403`.
 
 Produksjonens Swagger UI implementerer ikke HelseID- og DPoP-flyten.
 
@@ -155,6 +158,8 @@ TEST-tokenverktøyet er deaktivert. Innkommende system-til-system STS er utsatt.
 Konfigurasjonen valideres ved oppstart. `Dhg:Environment` må være `Test` eller `Production`; blandede endepunkter avvises. Ordinær autentisert drift krever `PatientIdHmacKey`, klient-ID og private JWK-er. TEST-tokenverktøyet kan brukes i lokal `DevelopmentTestMode` eller i `Staging` mot DHG Test med enten `HelseIdTestToken:AllowAnonymousHosting=true` eller `HelseIdTestToken:AllowAuthenticatedHosting=true`. Den autentiserte testmodusen beholder innkommende HelseID/DPoP. De hostede testmodusene krever at lokal utviklingsmodus er deaktivert og kan ikke kombineres. Se [Azure-testpublisering](docs/azure-test-deployment.md).
 
 ## Bygg og kjør
+
+Den korte sjekken nedenfor suppleres av [hele verifikasjonslisten fra CI](docs/development-verification.md), inkludert Swagger-tester, FHIR-validering, avhengighetskontroller og containerbygg.
 
 ```powershell
 dotnet restore PopulationDataFacade.slnx --locked-mode
@@ -187,6 +192,8 @@ Ikke bruk `--no-build` etter endringer i kode, prosjektfiler eller pakker. Hvis 
 
 Startprofilen kjører API-et på `https://localhost:7184`. Dette er en direkte lokal adresse. Swagger UI og OpenAPI-dokumentet er anonyme i lokal utvikling på `/swagger` og `/openapi/v1.json`. Gjennom gatewayen i `authenticate`-modus krever disse rutene HelseID og DPoP, med unntak av eksplisitt aktivert offentlig testdokumentasjon i Azure Test.
 
+Bruk `/swagger/v1/swagger.json` som primær generert forespørselskontrakt. `/openapi/v1.json` mangler for tiden POST-søkekropper og pasientkontekstheadere. Begge dokumentene har ufullstendig feilmetadata. Se [API-kontrakt og kjente OpenAPI-begrensninger](docs/api-contract.md).
+
 Lokal `Development` deaktiverer Windows Event Log og beholder konsoll- og feilsøkingslogging. Kontrollerte FHIR-feil returneres derfor som `OperationOutcome` selv om prosessen mangler tilgang til Windows Event Log.
 
 ## Drift
@@ -198,6 +205,8 @@ Lokal `Development` deaktiverer Windows Event Log og beholder konsoll- og feils�
 - OTLP-eksport aktiveres når `OTEL_EXPORTER_OTLP_ENDPOINT` er satt
 
 Applikasjonen logger ikke tilgangstoken, private nøkler, fødselsnummer eller kliniske data. DHG-kall bruker `nhn-patient-nin` bare som utgående header. Idempotente GET-kall prøves på nytt ved tidsavbrudd, 429 og relevante 5xx-feil. `Retry-After` følges.
+
+En vellykket metadata- eller readiness-sjekk bekrefter ikke at pasientdata kan hentes fra DHG. Se [feilsøking når metadata virker, men pasientsøk feiler](docs/operations.md#feilsøking-når-metadata-virker-men-pasientsøk-feiler).
 
 Se [pasient-ID og beskyttet testkontekst](docs/patient-context-testing.md), [arkitektur](docs/architecture.md), [DHG→FHIR-mapping](docs/dhg-fhir-resource-mapping.md), [attributtmapping](docs/dhg-facade-attribute-mapping.md), [mappingmatrise](docs/mapping.md), [DHG-kilde](docs/dhg-source-inventory.md), [datadekning](docs/dhg-population-coverage.md), [SDC-avgrensning](docs/sdc-usage.md), [HelseID-oppsett](docs/helseid-setup.md), [sikkerhet](docs/security.md), [drift](docs/operations.md) og [FHIR-eksempler](examples/fhir-queries.md).
 

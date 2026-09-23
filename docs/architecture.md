@@ -2,6 +2,8 @@
 
 ## Forespørselsflyt
 
+Diagrammet viser ordinær autentisert drift uten TEST-tokenverktøyet. Den publiserte Azure-testinstansen bruker den anonyme testmodusen beskrevet nedenfor.
+
 ```mermaid
 flowchart LR
     Client["FHIR-klient"]
@@ -24,11 +26,15 @@ flowchart LR
     Mapper --> Resources
 ```
 
-I autentisert modus validerer gatewayen HelseID-token, DPoP-bevis og påkrevd tilgangsomfang for alle ruter unntatt helsesjekkene. Det private API-et validerer tokenet på nytt og krever gatewayens interne hemmelighet.
+I autentisert modus validerer gatewayen HelseID-token, DPoP-bevis og påkrevd tilgangsomfang. Helsesjekker og eksplisitt offentlig testdokumentasjon er unntatt. Det private API-et validerer tokenet på nytt og krever gatewayens interne hemmelighet. OAuth-tilgangsomfanget konfigureres med `HelseId:FacadeScope` og er som standard `nhn:population-data-facade/read`; `population.read` er navnet på den interne autorisasjonspolicyen.
 
-`POST /fhir/*/_search` mottar fødselsnummeret i en `application/x-www-form-urlencoded`-kropp. Utenfor `DevelopmentTestMode` kreves HelseID-tilgangsomfanget `population.read`, og API-et lager en pseudonym FHIR-ID med `HMAC-SHA-256`. I lokal `DevelopmentTestMode` godtas bare konfigurerte syntetiske aliaser. Fødselsnummer i URL støttes ikke.
+`POST /fhir/*/_search` mottar en identifikator på elleve ASCII-sifre i en `application/x-www-form-urlencoded`-kropp. Autentisert drift krever det konfigurerte OAuth-tilgangsomfanget. Utenfor lokal `DevelopmentTestMode` lager API-et en pseudonym FHIR-ID med `HMAC-SHA-256`. I lokal `DevelopmentTestMode` godtas bare identifikatorer fra konfigurerte syntetiske aliaser. Fødselsnummer i URL støttes ikke. Se [identifikatorformat og ID-er](patient-context-testing.md#identifikatorformat-og-id-er).
 
 I lokal `DevelopmentTestMode` er API-ets Swagger- og FHIR-ruter anonyme. Modusen godtas bare i `Development` mot DHG Test og med en loopback-lytter. Utgående DHG-kall bruker fortsatt HelseID og DPoP.
+
+Azure Test bruker `HelseIdTestToken:AllowAnonymousHosting=true` i `Staging` og gatewaymodus `anonymous-test`. Swagger og FHIR krever ingen konsumentinnlogging. Gatewayen fjerner innkommende `Authorization` og `DPoP`. Utgående DHG-kall bruker TEST-tokenverktøyet med konfigurert syntetisk helsepersonellidentitet, uten delegering av konsumentens identitet. Innkommende STS er utsatt. Se [Azure-oppsettet](azure-test-deployment.md).
+
+Det separate `AllowAuthenticatedHosting`-oppsettet beholder innkommende HelseID/DPoP, men bruker samme TEST-tokenverktøy for utgående DHG-kall. De to hostede testmodusene krever DHG Test og kan ikke kombineres med hverandre eller med lokal `DevelopmentTestMode`.
 
 API-laget arbeider bare med `PopulationSnapshot`. DHG JSON-stier, headernavn og transportkontrakter finnes i Infrastructure.
 
@@ -41,10 +47,10 @@ Fasaden implementerer ikke `Questionnaire`, `QuestionnaireResponse`, `$populate`
     <tr><th width="50%" scope="col">Prosjekt</th><th width="50%" scope="col">Ansvar</th></tr>
   </thead>
   <tbody>
-    <tr><td><code>auth-gateway</code></td><td>Validerer HelseID-token, DPoP-bevis, tilgangsomfang og gjenbruk av bevis før videresending til det private API-et</td></tr>
+    <tr><td><code>auth-gateway</code></td><td>Videresender til privat API; validerer HelseID, DPoP, tilgangsomfang og gjenbruk av bevis i autentisert modus</td></tr>
     <tr><td>Core</td><td>Kildeuavhengige kliniske verdityper, koder og FHIR-mapping</td></tr>
     <tr><td>Infrastructure</td><td>DHG-kontrakt, valg av aktivt helsekort, HelseID, DPoP, HTTP-feilhåndtering og kildemapping</td></tr>
-    <tr><td>Api</td><td>JWT- og gatewayvalidering, autorisasjon, pasientkontekst, FHIR-endepunkter og feilformat</td></tr>
+    <tr><td>Api</td><td>Modusavhengig autorisasjon og JWT-/gatewayvalidering, pasientkontekst, FHIR-endepunkter og feilformat</td></tr>
     <tr><td>Tests</td><td>Transportkontrakt, mappingregler og HTTP-kontrakt</td></tr>
   </tbody>
 </table>
@@ -53,11 +59,12 @@ Fasaden implementerer ikke `Questionnaire`, `QuestionnaireResponse`, `$populate`
 
 Hver forespørsel leser `/status` og deretter posten angitt av `latestRecordId`. Post-ID-en og statusen `ACTIVE` kontrolleres før mapping. Fasaden mellomlagrer ikke pasient- eller tokendata mellom forespørsler. Avvik gir en kontrollert feil og aldri et delvis datasett.
 
-DHG GET-kall prøves på nytt ved nettverksfeil, tidsavbrudd, 408, 429, 502, 503 og 504. Ventetiden har jitter og følger `Retry-After`. En `DPoP-Nonce`-utfordring prøves på nytt én gang med et nytt bevis. Andre 401- og 403-svar prøves ikke på nytt. Tokenutveksling utføres for hvert DHG-kall.
+DHG GET-kall prøves på nytt ved nettverksfeil, tidsavbrudd, 408, 429, 502, 503 og 504. Ventetiden har jitter og følger `Retry-After`. Ordinær HelseID-autorisasjon støtter ett nytt forsøk ved en DHG `DPoP-Nonce`-utfordring. TEST-tokenverktøyet kan ikke besvare denne utfordringen og gir en kontrollert feil. Andre 401- og 403-svar prøves ikke på nytt. Autorisasjon utføres for hvert DHG-kall.
 
 ## FHIR-valg
 
-- `Patient` inneholder ikke navn, adresse eller fødselsnummer.
+- Morens `Patient` kan inneholde navn og adresse når DHG leverer dem. Fødselsnummer utelates fra både `Patient.id` og `Patient.identifier`; pseudonym ID gjør ikke resten av ressursen anonym.
+- Fosterets `Patient` er minimal og inneholder ikke navn, adresse, fødselsnummer, kjønn eller fødselsdato.
 - Eksplisitte DHG-opplysninger mappes til `Observation` når betydningen er entydig.
 - Kontrollbesøk mappes til `Encounter`.
 - `null` utelates, mens eksplisitt `false` beholdes.

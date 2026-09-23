@@ -10,9 +10,11 @@ $dpopProof = "<request-specific-dpop-proof>"
 $patientContext = "<short-lived-protected-context>"
 ```
 
-Hvert DPoP-bevis gjelder én forespørsel. `htu` og `htm` må samsvare med den endelige URL-en og HTTP-metoden. Vertsnavnet må samsvare med `AUTH_GATEWAY_EXTERNAL_HOST`.
+Hvert DPoP-bevis gjelder én forespørsel. `htu` er den eksterne URL-en uten spørringsstreng og fragment; `htm` er HTTP-metoden. I autentisert modus må vertsnavnet samsvare med `AUTH_GATEWAY_EXTERNAL_HOST`.
 
 I lokal `DevelopmentTestMode` settes `$facadeBase` til API-adressen, normalt `https://localhost:7184`, og headerne `Authorization` og `DPoP` utelates.
+
+Den publiserte [Azure-testinstansen](../docs/azure-test-deployment.md) tillater også anonyme kall. Sett `$facadeBase` til Azure-adressen, utelat autentiseringsheaderne og bruk POST-søk. Azure-oppsettet har ingen testaliaser for å utstede pasientkontekst til GET-operasjonene.
 
 ## Velg en lokal testpasient
 
@@ -31,18 +33,20 @@ Pasientkonteksten er kortlivet. Ikke erstatt `$logicalPatientId` med et fødsels
 
 ## POST-søk med fødselsnummer
 
-Les fødselsnummeret interaktivt og send det i skjemaet, ikke i URL-en. Disse fire POST-søkene bruker ikke `X-Patient-Context`:
+Les den godkjente syntetiske identifikatoren interaktivt og send den i skjemaet, ikke i URL-en. Den må bestå av elleve ASCII-sifre; identifikatorsystem og `system|value` støttes ikke. Se [identifikatorreglene](../docs/patient-context-testing.md#identifikatorformat-og-id-er). Disse fire POST-søkene bruker ikke `X-Patient-Context`. Behold svarene i variabler uten å skrive kliniske data til konsollen:
 
 ```powershell
-$patientNin = Read-Host "Fødselsnummer"
+$secureNin = Read-Host "Godkjent syntetisk DHG Test-identifikator" -AsSecureString
+try { $patientNin = [Net.NetworkCredential]::new('', $secureNin).Password }
+finally { $secureNin.Dispose() }
 
-Invoke-RestMethod `
+$response = Invoke-RestMethod `
   -Method Post `
   -Uri "$facadeBase/fhir/Patient/_search" `
   -ContentType "application/x-www-form-urlencoded" `
   -Body @{ identifier = $patientNin }
 
-Invoke-RestMethod `
+$response = Invoke-RestMethod `
   -Method Post `
   -Uri "$facadeBase/fhir/Observation/_search" `
   -ContentType "application/x-www-form-urlencoded" `
@@ -52,13 +56,13 @@ Invoke-RestMethod `
     date = "ge2026-01-01"
   }
 
-Invoke-RestMethod `
+$response = Invoke-RestMethod `
   -Method Post `
   -Uri "$facadeBase/fhir/Encounter/_search" `
   -ContentType "application/x-www-form-urlencoded" `
   -Body @{ "patient.identifier" = $patientNin }
 
-Invoke-RestMethod `
+$response = Invoke-RestMethod `
   -Method Post `
   -Uri "$facadeBase/fhir/CareTeam/_search" `
   -ContentType "application/x-www-form-urlencoded" `
@@ -76,7 +80,7 @@ $authenticatedSearchHeaders = @{
   Accept = "application/fhir+json"
 }
 
-Invoke-RestMethod `
+$response = Invoke-RestMethod `
   -Method Post `
   -Uri "$facadeBase/fhir/Patient/_search" `
   -Headers $authenticatedSearchHeaders `
@@ -84,14 +88,14 @@ Invoke-RestMethod `
   -Body @{ identifier = $patientNin }
 ```
 
-Tokenet må oppfylle kravet `population.read`. Svaret bruker en stabil, pseudonym pasient-ID og inneholder ikke fødselsnummeret. Fødselsnummer skal ikke legges i en GET-spørring.
+Tokenet må inneholde tilgangsomfanget fra `HelseId:FacadeScope`, som standard `nhn:population-data-facade/read`. `population.read` er den interne autorisasjonspolicyen. Utenfor lokal aliasmodus bruker svaret en pseudonym pasient-ID som er stabil for samme identifikator og HMAC-nøkkel. Fødselsnummeret returneres ikke og skal ikke legges i en GET-spørring. Sett `$patientNin = $null` når POST-søkene er ferdige.
 
 ## CapabilityStatement
 
 Direkte kall til API-et er anonymt:
 
 ```powershell
-Invoke-RestMethod -Uri "$facadeBase/fhir/metadata" -Headers @{ Accept = "application/fhir+json" }
+$response = Invoke-RestMethod -Uri "$facadeBase/fhir/metadata" -Headers @{ Accept = "application/fhir+json" }
 ```
 
 Gjennom gatewayen i `authenticate`-modus kreves HelseID-token og DPoP-bevis også for metadata:
@@ -102,7 +106,7 @@ $metadataHeaders = @{
   DPoP = $dpopProof
   Accept = "application/fhir+json"
 }
-Invoke-RestMethod -Uri "$facadeBase/fhir/metadata" -Headers $metadataHeaders
+$response = Invoke-RestMethod -Uri "$facadeBase/fhir/metadata" -Headers $metadataHeaders
 ```
 
 ## Patient-ressurs
@@ -114,7 +118,7 @@ $headers = @{
   "X-Patient-Context" = $patientContext
   Accept = "application/fhir+json"
 }
-Invoke-RestMethod -Uri "$facadeBase/fhir/Patient/$logicalPatientId" -Headers $headers
+$response = Invoke-RestMethod -Uri "$facadeBase/fhir/Patient/$logicalPatientId" -Headers $headers
 ```
 
 ## Søk etter observasjoner
@@ -122,21 +126,21 @@ Invoke-RestMethod -Uri "$facadeBase/fhir/Patient/$logicalPatientId" -Headers $he
 Alle observasjoner:
 
 ```powershell
-Invoke-RestMethod -Uri "$facadeBase/fhir/Observation?patient=$logicalPatientId" -Headers $headers
+$response = Invoke-RestMethod -Uri "$facadeBase/fhir/Observation?patient=$logicalPatientId" -Headers $headers
 ```
 
 Datert kroppsvekt (`system|code` URL-kodes med `EscapeDataString`):
 
 ```powershell
 $token = [Uri]::EscapeDataString("http://loinc.org|29463-7")
-Invoke-RestMethod -Uri "$facadeBase/fhir/Observation?patient=$logicalPatientId&code=$token&category=vital-signs&date=ge2026-01-01" -Headers $headers
+$response = Invoke-RestMethod -Uri "$facadeBase/fhir/Observation?patient=$logicalPatientId&code=$token&category=vital-signs&date=ge2026-01-01" -Headers $headers
 ```
 
 Høyde, vekt og BMI før svangerskapet er FHIR R4-observasjoner med `category=vital-signs`, men uten `effective[x]` fordi DHG ikke leverer måletidspunkt. De inngår derfor ikke i et datofiltrert søk. Eksempel for BMI:
 
 ```powershell
 $token = [Uri]::EscapeDataString("http://snomed.info/sct|60621009")
-Invoke-RestMethod `
+$response = Invoke-RestMethod `
   -Uri "$facadeBase/fhir/Observation?patient=$logicalPatientId&code=$token&category=vital-signs" `
   -Headers $headers
 ```
@@ -170,7 +174,7 @@ if (-not $fetalObservation) { throw "Fant ingen fosterreferanse i svaret." }
 
 $fetusReference = $fetalObservation.focus[0].reference
 $fetusPatientId = $fetusReference -replace '^Patient/', ''
-Invoke-RestMethod -Uri "$facadeBase/fhir/Patient/$fetusPatientId" -Headers $headers
+$response = Invoke-RestMethod -Uri "$facadeBase/fhir/Patient/$fetusPatientId" -Headers $headers
 ```
 
 I autentisert modus krever hvert GET-kall et eget DPoP-bevis med korrekt `htu`.
@@ -178,7 +182,7 @@ I autentisert modus krever hvert GET-kall et eget DPoP-bevis med korrekt `htu`.
 ## Søk etter konsultasjoner
 
 ```powershell
-Invoke-RestMethod -Uri "$facadeBase/fhir/Encounter?patient=$logicalPatientId" -Headers $headers
+$response = Invoke-RestMethod -Uri "$facadeBase/fhir/Encounter?patient=$logicalPatientId" -Headers $headers
 ```
 
 ## Søk etter behandlingsteam
@@ -186,7 +190,7 @@ Invoke-RestMethod -Uri "$facadeBase/fhir/Encounter?patient=$logicalPatientId" -H
 Jordmor og helsestasjon returneres bare når de finnes i det aktive DHG-kortet. `Practitioner` og `Organization` ligger som inneholdte ressurser i `CareTeam`; fasaden gjør ingen katalogoppslag:
 
 ```powershell
-Invoke-RestMethod -Uri "$facadeBase/fhir/CareTeam?patient=$logicalPatientId" -Headers $headers
+$response = Invoke-RestMethod -Uri "$facadeBase/fhir/CareTeam?patient=$logicalPatientId" -Headers $headers
 ```
 
 Et søk uten treff returnerer en `searchset`-`Bundle` med `total=0`. Feil ved autentisering, pasientkontekst, DHG eller kontrakt returneres som `OperationOutcome` med passende HTTP-status.

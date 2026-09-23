@@ -87,7 +87,7 @@ I lokal utvikling lagres autentiseringsnøkkelen utenfor repositoriet:
 dotnet user-secrets set "HelseIdTestToken:AuthKey" "<secret>" --project src/PopulationDataFacade.Api
 ```
 
-`auth-gateway` lytter på HTTP og terminerer ikke TLS. `AUTH_GATEWAY_EXTERNAL_SCHEME=https` angir bare URL-en som brukes ved DPoP-validering. Gatewayen avviser en innkommende `Host` som ikke samsvarer med `AUTH_GATEWAY_EXTERNAL_HOST`. Det private API-et må ligge på en loopback-adresse.
+`auth-gateway` lytter på HTTP og terminerer ikke TLS. `AUTH_GATEWAY_EXTERNAL_SCHEME=https` angir URL-skjemaet som brukes ved DPoP-validering. I `authenticate`-modus avviser gatewayen en innkommende `Host` som ikke samsvarer med `AUTH_GATEWAY_EXTERNAL_HOST`. Det private API-et må ligge på en loopback-adresse. Anonym Azure Test bruker API-ets konfigurerte `AllowedHosts` og loopback-binding.
 
 Implementert konfigurasjon for én lokal gatewayprosess:
 
@@ -106,7 +106,9 @@ HELSEID_SCOPE=nhn:population-data-facade/read
 AuthGateway__SharedSecret=<samme-tilfeldige-hemmelighet>
 ```
 
-DPoP-bevisets `htu` må peke på `https://<AUTH_GATEWAY_EXTERNAL_HOST>/<sti-og-spørring>`. `AUTH_GATEWAY_UPSTREAM_URL` må være en HTTP-loopbackadresse uten sti, spørring eller legitimasjon.
+DPoP-bevisets `htu` må være `https://<AUTH_GATEWAY_EXTERNAL_HOST>/<sti>` uten spørringsstreng eller fragment. For `GET /fhir/Observation?patient=<id>&category=vital-signs` slutter `htu` derfor på `/fhir/Observation`. `htm` må samsvare med den faktiske HTTP-metoden, og hvert kall trenger et nytt bevis. `AUTH_GATEWAY_UPSTREAM_URL` må være en HTTP-loopbackadresse uten sti, spørring eller legitimasjon.
+
+`HELSEID_SCOPE` og API-ets `HelseId:FacadeScope` må samsvare; standardverdien er `nhn:population-data-facade/read`. `population.read` er den interne autorisasjonspolicyen, ikke OAuth-tilgangsomfanget. Den publiserte anonyme Azure-testinstansen stiller ingen innkommende scope-krav.
 
 ## Implementert tilgang
 
@@ -118,12 +120,12 @@ DPoP-bevisets `htu` må peke på `https://<AUTH_GATEWAY_EXTERNAL_HOST>/<sti-og-s
     <tr><td>Gateway i <code>authenticate</code>-modus</td><td>Krever HelseID-token og DPoP-bevis; helsesjekker og eksplisitt offentlig testdokumentasjon er unntatt</td></tr>
     <tr><td>Azure Test i <code>anonymous-test</code>-modus</td><td>Swagger, OpenAPI og FHIR er anonyme; utgående DHG-kall bruker HelseID Test</td></tr>
     <tr><td>Direkte API i lokal <code>DevelopmentTestMode</code></td><td>Swagger, OpenAPI og FHIR-rutene er anonyme</td></tr>
-    <tr><td>Direkte API uten testmodus</td><td><code>GET /<wbr>fhir/<wbr>metadata</code> er anonymt; kliniske FHIR-ruter krever et gatewayvalidert token</td></tr>
+    <tr><td>Direkte API i ordinær autentisert drift</td><td><code>GET /<wbr>fhir/<wbr>metadata</code> er anonymt; kliniske FHIR-ruter krever et gatewayvalidert token</td></tr>
   </tbody>
 </table>
 
-`POST /test/patient-context/{alias}` finnes bare utenfor produksjon. Uten `DevelopmentTestMode` krever det samme lesetilgang som FHIR-rutene. Se [pasient-ID og beskyttet pasientkontekst](patient-context-testing.md).
+`POST /test/patient-context/{alias}` finnes bare utenfor produksjon og krever et konfigurert syntetisk alias. Det krever samme lesetilgang som FHIR-rutene i autentisert modus og er anonymt i lokal `DevelopmentTestMode` og hostet `AllowAnonymousHosting`. Den publiserte Azure-instansen har ingen slike aliaser. Se [pasient-ID og beskyttet pasientkontekst](patient-context-testing.md).
 
 Repositoriet har ingen produksjonsutsteder for `X-Patient-Context`. De kontekstbaserte GET-operasjonene har derfor ingen komplett produksjonsflyt. POST `_search` er implementert separat og krever HelseID i autentisert drift.
 
-Når applikasjons- eller DHG-miljøet er produksjon, er Swagger og OpenAPI deaktivert. `Swagger:EnabledInProduction=true` aktiverer rutene med HelseID-kravet `population.read`.
+Når applikasjons- eller DHG-miljøet er produksjon, er Swagger og OpenAPI deaktivert. `Swagger:EnabledInProduction=true` aktiverer rutene med den interne policyen `population.read`, som kontrollerer det konfigurerte OAuth-tilgangsomfanget.
