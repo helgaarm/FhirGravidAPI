@@ -53,7 +53,7 @@
             throw new Error("Swagger requests must use this API's HTTPS origin.");
         if (target.pathname === "/swagger/v1/swagger.json" || target.pathname === "/openapi/v1.json")
             return request;
-        if (!target.pathname.startsWith("/fhir/") && !target.pathname.startsWith("/test/patient-context/"))
+        if (!target.pathname.startsWith("/fhir/"))
             throw new Error("This request is outside the FHIR API.");
         const current = session;
         if (!current || current.expires * 1000 <= Date.now()) {

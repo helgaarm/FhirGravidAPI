@@ -23,8 +23,6 @@ public static class DependencyInjection
             .ValidateOnStart();
         services.AddOptions<DevelopmentTestModeOptions>()
             .Bind(configuration.GetSection(DevelopmentTestModeOptions.SectionName))
-            .Validate(options => !options.Enabled || !string.IsNullOrWhiteSpace(options.Subject),
-                "DevelopmentTestMode:Subject is required when test mode is enabled.")
             .ValidateOnStart();
         services.AddOptions<HelseIdTestTokenOptions>()
             .Bind(configuration.GetSection(HelseIdTestTokenOptions.SectionName))

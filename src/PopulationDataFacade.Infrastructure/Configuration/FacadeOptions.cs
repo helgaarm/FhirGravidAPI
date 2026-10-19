@@ -33,7 +33,6 @@ public sealed class DevelopmentTestModeOptions
 {
     public const string SectionName = "DevelopmentTestMode";
     public bool Enabled { get; set; }
-    public string Subject { get; set; } = "swagger-dhg-test-user";
 }
 
 public sealed class HelseIdTestTokenOptions
@@ -42,7 +41,6 @@ public sealed class HelseIdTestTokenOptions
     public bool Enabled { get; set; }
     public bool AllowAuthenticatedHosting { get; set; }
     public bool AllowAnonymousHosting { get; set; }
-    public const string AnonymousHostedSubject = "hosted-dhg-test";
     public Uri Endpoint { get; set; } = new("https://helseid-ttt.test.nhn.no/v2/create-test-token-with-key");
     public string AuthKey { get; set; } = string.Empty;
     public string Audience { get; set; } = "nhn:maternity-record";

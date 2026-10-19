@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Calls the deployed DHG Test facade without consumer credentials.
+Calls a local or deployed DHG Test facade without consumer credentials.
 .DESCRIPTION
 The hosted test API supplies its own HelseID credentials for outgoing DHG calls.
 For patient searches, use an approved synthetic DHG Test patient. Omitting
@@ -18,17 +18,28 @@ param(
     [string]$PatientNin,
     [string]$Code,
     [string]$Category,
-    [string]$Date
+    [string]$Date,
+    [string[]]$Include = @(),
+    [string]$BaseUrl = 'https://fhir-gravid-test.blackbay-1cf2ad3e.norwayeast.azurecontainerapps.io'
 )
 
 $ErrorActionPreference = 'Stop'
-$baseUrl = 'https://fhir-gravid-test.blackbay-1cf2ad3e.norwayeast.azurecontainerapps.io'
+$BaseUrl = $BaseUrl.TrimEnd('/')
 
 if ($Resource -ne 'Observation' -and ($Code -or $Category -or $Date)) {
     throw 'Code, Category and Date filters apply only to Observation searches.'
 }
 if ($Resource -in @('Metadata', 'OpenApi') -and $PatientNin) {
     throw 'Metadata and OpenApi requests do not accept a patient identifier.'
+}
+$supportedIncludes = switch ($Resource) {
+    'Observation' { @('Observation:subject', 'Observation:focus', 'Observation:encounter') }
+    'Encounter' { @('Encounter:patient') }
+    'CareTeam' { @('CareTeam:patient') }
+    default { @() }
+}
+foreach ($item in $Include) {
+    if ($item -cnotin $supportedIncludes) { throw 'Unsupported inclusion for this resource.' }
 }
 $method = 'GET'
 $path = '/fhir/metadata'
@@ -61,7 +72,11 @@ try {
     }
     if ($form) {
         $requestArguments.ContentType = 'application/x-www-form-urlencoded'
-        $requestArguments.Body = $form
+        $pairs = @($form.GetEnumerator() | ForEach-Object {
+            [Uri]::EscapeDataString([string]$_.Key) + '=' + [Uri]::EscapeDataString([string]$_.Value)
+        })
+        $pairs += @($Include | ForEach-Object { '_include=' + [Uri]::EscapeDataString($_) })
+        $requestArguments.Body = $pairs -join '&'
     }
     try { Invoke-RestMethod @requestArguments }
     catch {
@@ -69,5 +84,5 @@ try {
         throw "FHIR request failed (HTTP $statusCode). Check the synthetic test patient and DHG availability. Sensitive error details have been suppressed."
     }
 } finally {
-    $requestArguments = $null; $PatientNin = $null; $form = $null
+    $requestArguments = $null; $PatientNin = $null; $form = $null; $pairs = $null
 }

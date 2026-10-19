@@ -11,7 +11,7 @@
     <tr><td><code>HelseId</code></td><td><code>Authority</code>, målgrupper, tilgangsomfang, klient-ID og private JWK-er</td></tr>
     <tr><td><code>HelseIdTestToken</code></td><td>Autentiseringsnøkkel og syntetisk HPR-, rolle- og organisasjonskontekst for DHG Test</td></tr>
     <tr><td><code>AuthGateway</code></td><td><code>SharedSecret</code>, minst 32 byte og lik <code>AUTH_GATEWAY_SHARED_SECRET</code></td></tr>
-    <tr><td><code>PatientContext</code></td><td>Headernavn, levetid, <code>PatientIdHmacKey</code> og testaliaser</td></tr>
+    <tr><td><code>PatientContext</code></td><td><code>PatientIdHmacKey</code> og lokale testaliaser</td></tr>
     <tr><td><code>DevelopmentTestMode</code></td><td>Lokal anonym testmodus og fast testsubjekt</td></tr>
     <tr><td><code>Swagger</code></td><td><code>EnabledInProduction</code> og <code>PublicTestDocumentation</code>; begge er <code>false</code> som standard</td></tr>
     <tr><td><code>ReverseProxy</code></td><td><code>ForwardedHeadersEnabled</code></td></tr>
@@ -90,7 +90,7 @@ Token, DPoP-bevis, autentiseringsnøkkel og DHG-svar legges ikke i egendefinerte
     <tr><th width="33.33%" scope="col">Hendelse</th><th width="33.33%" scope="col">HTTP</th><th width="33.33%" scope="col">FHIR <code>issue.<wbr>code</code></th></tr>
   </thead>
   <tbody>
-    <tr><td>Ugyldig eller manglende pasientkontekst</td><td>400</td><td><code>invalid</code></td></tr>
+    <tr><td>Ugyldig skjema, pasientidentifikator eller inkludering</td><td>400</td><td><code>invalid</code></td></tr>
     <tr><td>Ugyldig POST-skjema eller fødselsnummerformat</td><td>400</td><td><code>invalid</code></td></tr>
     <tr><td>Manglende eller ugyldig token</td><td>401</td><td><code>security</code></td></tr>
     <tr><td>Manglende samtykke eller forbudt tilgang</td><td>403</td><td><code>forbidden</code></td></tr>

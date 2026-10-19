@@ -15,13 +15,12 @@ For pasientdata bruker du et godkjent syntetisk DHG Test-fødselsnummer i POST-k
 | POST /fhir/Encounter/_search | patient.identifier |
 | POST /fhir/CareTeam/_search | patient.identifier |
 
-POST-søk krever ingen `X-Patient-Context`. GET-operasjoner for pasientdata krever
-fortsatt en beskyttet pasientkontekst. Azure-oppsettet har ingen testaliaser, så
-bruk POST `_search` for pasientsøk.
+POST-søk krever ingen `X-Patient-Context`. Azure-oppsettet trenger ingen pasientaliaser.
+Kliniske GET-ruter er fjernet. POST-søk støtter valgfri `_include` for relaterte ressurser; utelatt eller tom verdi returnerer bare treffene. Se [inkluderinger og lokal testing](post-search-includes.md).
 
 Identifikatoren må bestå av nøyaktig elleve ASCII-sifre. Det er ingen støtte for identifikatorsystem eller `system|value`; fasaden kontrollerer heller ikke kontrollsifre eller identifikatortype. Se [identifikatorformat og ID-er](patient-context-testing.md#identifikatorformat-og-id-er). Samme identifikator og samme servernøkkel gir samme pseudonyme `Patient.id`. Morens Patient kan inneholde navn og adresse fra DHG, men NIN utelates.
 
-Bruk `/swagger/v1/swagger.json` som primær generert forespørselskontrakt. `/openapi/v1.json` mangler foreløpig påkrevde søkekropper og pasientkontekstheadere. Begge spesifikasjonene mangler noen feilsvar, inkludert `503`. Se [API-kontrakt og feil](api-contract.md).
+Bruk `/swagger/v1/swagger.json` som primær generert forespørselskontrakt. `/openapi/v1.json` bruker samme skjema- og inkluderingsbeskrivelse som Swagger. Begge spesifikasjonene mangler noen feilsvar, inkludert `503`. Se [API-kontrakt og feil](api-contract.md).
 
 ## Tilgang og utgående DHG-kall
 
@@ -35,6 +34,7 @@ DHG API er fortsatt eneste runtime-datakilde; ingen kliniske data caches permane
 Oppstart avvises i produksjon, ved manglende TTT-konfigurasjon eller blandede moduser.
 Gatewaymodus `anonymous-test` krever HelseID Test, ekstern HTTPS og en privat
 loopback-oppstrøm. API-et lytter bare på `127.0.0.1:8081`.
+`ReverseProxy:ForwardedHeadersEnabled=true` lar API-et bruke gatewayens videresendte HTTPS-skjema i metadata og Bundle-URL-er.
 
 Utgående DHG-kall bruker serverens HelseID TEST-tokenverktøy og eksplisitt konfigurert
 syntetisk helsepersonellidentitet. TTT-nøkkelen og syntetisk konfigurasjon ligger i
@@ -85,7 +85,7 @@ Publiseringsskriptet bruker eksisterende .NET user-secrets bare for serverens
 DHG-konfigurasjon. Den midlertidige parameterfilen slettes i `finally`. Eksisterende
 interne gateway- og pasient-ID-nøkler bevares ved oppdatering.
 
-Appen har én replika. Omstart kan ugyldiggjøre beskyttede pasientkontekster.
+Appen har én replika. POST-flyten bruker ingen pasientkontekst-token eller identitetskobling i minnet.
 Readiness bekrefter prosessene, ikke DHG-tilgang.
 
 Hvis Swagger og metadata virker, men pasientsøk feiler, følg [DHG-feilsøkingen](operations.md#feilsøking-når-metadata-virker-men-pasientsøk-feiler). En grønn Container App-revisjon eller `200` fra `/fhir/metadata` er ikke en test av utgående DHG-autorisasjon eller pasientoppslag.

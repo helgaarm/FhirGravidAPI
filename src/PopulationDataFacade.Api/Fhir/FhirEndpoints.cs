@@ -24,23 +24,7 @@ public static class FhirEndpoints
                 FhirHttp.Result(mapper.CapabilityStatement(ServiceBase(context))))
             .AllowAnonymous()
             .WithName("CapabilityStatement")
-            .Produces(StatusCodes.Status200OK, contentType: "application/fhir+json");
-
-        group.MapGet("/Patient/{id}", GetPatientAsync)
-            .WithName("ReadPatient")
-            .Produces(StatusCodes.Status200OK, contentType: "application/fhir+json")
-            .Produces(StatusCodes.Status404NotFound, contentType: "application/fhir+json");
-
-        group.MapGet("/Observation", SearchObservationsAsync)
-            .WithName("SearchObservations")
-            .Produces(StatusCodes.Status200OK, contentType: "application/fhir+json");
-
-        group.MapGet("/Encounter", SearchEncountersAsync)
-            .WithName("SearchEncounters")
-            .Produces(StatusCodes.Status200OK, contentType: "application/fhir+json");
-
-        group.MapGet("/CareTeam", SearchCareTeamsAsync)
-            .WithName("SearchCareTeams")
+            .WithSummary("Get server CapabilityStatement")
             .Produces(StatusCodes.Status200OK, contentType: "application/fhir+json");
 
         group.MapPost("/Patient/_search", SearchPatientByIdentifierAsync)
@@ -106,17 +90,20 @@ public static class FhirEndpoints
             "patient.identifier",
             "code",
             "category",
-            "date");
+            "date",
+            "_include");
         var requestContext = contextFactory.CreateForNinSearch(
             httpContext,
             RequiredSingleValue(form, "patient.identifier"));
-        var snapshot = await service.GetSnapshotAsync(requestContext, cancellationToken);
         var search = ParseObservationSearch(
             OptionalSingleValue(form, "code"),
             OptionalSingleValue(form, "category"),
             OptionalSingleValue(form, "date"));
-        var resources = mapper.MapObservations(snapshot, search).Cast<Resource>();
-        return FhirHttp.Result(mapper.SearchBundle(resources, ServiceBase(httpContext)));
+        var includes = ReadIncludes(form, "Observation");
+        var snapshot = await service.GetSnapshotAsync(requestContext, cancellationToken);
+        var resources = mapper.MapObservations(snapshot, search);
+        var included = mapper.IncludedSearchResources(snapshot, resources, includes);
+        return FhirHttp.Result(mapper.SearchBundle(resources, ServiceBase(httpContext), included));
     }
 
     private static async Task<IResult> SearchEncountersByPatientIdentifierAsync(
@@ -126,12 +113,15 @@ public static class FhirEndpoints
         IFhirPopulationMapper mapper,
         CancellationToken cancellationToken)
     {
-        var form = await ReadSearchFormAsync(httpContext, cancellationToken, "patient.identifier");
+        var form = await ReadSearchFormAsync(httpContext, cancellationToken, "patient.identifier", "_include");
         var requestContext = contextFactory.CreateForNinSearch(
             httpContext,
             RequiredSingleValue(form, "patient.identifier"));
+        var includes = ReadIncludes(form, "Encounter");
         var snapshot = await service.GetSnapshotAsync(requestContext, cancellationToken);
-        return FhirHttp.Result(mapper.SearchBundle(mapper.MapEncounters(snapshot).Cast<Resource>(), ServiceBase(httpContext)));
+        var resources = mapper.MapEncounters(snapshot);
+        var included = mapper.IncludedSearchResources(snapshot, resources, includes);
+        return FhirHttp.Result(mapper.SearchBundle(resources, ServiceBase(httpContext), included));
     }
 
     private static async Task<IResult> SearchCareTeamsByPatientIdentifierAsync(
@@ -141,89 +131,15 @@ public static class FhirEndpoints
         IFhirPopulationMapper mapper,
         CancellationToken cancellationToken)
     {
-        var form = await ReadSearchFormAsync(httpContext, cancellationToken, "patient.identifier");
+        var form = await ReadSearchFormAsync(httpContext, cancellationToken, "patient.identifier", "_include");
         var requestContext = contextFactory.CreateForNinSearch(
             httpContext,
             RequiredSingleValue(form, "patient.identifier"));
+        var includes = ReadIncludes(form, "CareTeam");
         var snapshot = await service.GetSnapshotAsync(requestContext, cancellationToken);
-        return FhirHttp.Result(mapper.SearchBundle(mapper.MapCareTeams(snapshot).Cast<Resource>(), ServiceBase(httpContext)));
-    }
-
-    private static async Task<IResult> GetPatientAsync(
-        string id,
-        HttpContext httpContext,
-        PatientRequestContextFactory contextFactory,
-        IPopulationDataService service,
-        IFhirPopulationMapper mapper,
-        CancellationToken cancellationToken)
-    {
-        var requestContext = contextFactory.CreateForPatientRead(httpContext);
-        var snapshot = await service.GetSnapshotAsync(requestContext, cancellationToken);
-        if (string.Equals(snapshot.Patient.LogicalId, id, StringComparison.Ordinal))
-            return FhirHttp.Result(mapper.MapPatient(snapshot.Patient));
-
-        var fetus = mapper.MapFetusPatients(snapshot)
-            .SingleOrDefault(candidate => string.Equals(candidate.Id, id, StringComparison.Ordinal));
-        if (fetus is null)
-            throw new PopulationDataException(
-                PopulationErrorKind.NotFound,
-                "The requested patient was not found in this context.");
-
-        return FhirHttp.Result(fetus);
-    }
-
-    private static async Task<IResult> SearchObservationsAsync(
-        string? patient,
-        string? code,
-        string? category,
-        string? date,
-        HttpContext httpContext,
-        PatientRequestContextFactory contextFactory,
-        IPopulationDataService service,
-        IFhirPopulationMapper mapper,
-        CancellationToken cancellationToken)
-    {
-        var patientId = RequiredPatient(patient);
-        var requestContext = contextFactory.Create(httpContext, patientId);
-        var snapshot = await service.GetSnapshotAsync(requestContext, cancellationToken);
-        var search = ParseObservationSearch(code, category, date);
-        var resources = mapper.MapObservations(snapshot, search).Cast<Resource>();
-        return FhirHttp.Result(mapper.SearchBundle(resources, ServiceBase(httpContext)));
-    }
-
-    private static async Task<IResult> SearchEncountersAsync(
-        string? patient,
-        HttpContext httpContext,
-        PatientRequestContextFactory contextFactory,
-        IPopulationDataService service,
-        IFhirPopulationMapper mapper,
-        CancellationToken cancellationToken)
-    {
-        var patientId = RequiredPatient(patient);
-        var requestContext = contextFactory.Create(httpContext, patientId);
-        var snapshot = await service.GetSnapshotAsync(requestContext, cancellationToken);
-        return FhirHttp.Result(mapper.SearchBundle(mapper.MapEncounters(snapshot).Cast<Resource>(), ServiceBase(httpContext)));
-    }
-
-    private static async Task<IResult> SearchCareTeamsAsync(
-        string? patient,
-        HttpContext httpContext,
-        PatientRequestContextFactory contextFactory,
-        IPopulationDataService service,
-        IFhirPopulationMapper mapper,
-        CancellationToken cancellationToken)
-    {
-        var patientId = RequiredPatient(patient);
-        var requestContext = contextFactory.Create(httpContext, patientId);
-        var snapshot = await service.GetSnapshotAsync(requestContext, cancellationToken);
-        return FhirHttp.Result(mapper.SearchBundle(mapper.MapCareTeams(snapshot).Cast<Resource>(), ServiceBase(httpContext)));
-    }
-
-    private static string RequiredPatient(string? patient)
-    {
-        if (string.IsNullOrWhiteSpace(patient))
-            throw new PopulationDataException(PopulationErrorKind.InvalidPatientContext, "The patient search parameter is required.");
-        return patient.StartsWith("Patient/", StringComparison.Ordinal) ? patient[8..] : patient;
+        var resources = mapper.MapCareTeams(snapshot);
+        var included = mapper.IncludedSearchResources(snapshot, resources, includes);
+        return FhirHttp.Result(mapper.SearchBundle(resources, ServiceBase(httpContext), included));
     }
 
     private static PopulationCode? ParseCode(string? code)
@@ -350,6 +266,24 @@ public static class FhirEndpoints
                 PopulationErrorKind.InvalidPatientContext,
                 "The FHIR POST search form contains an unsupported parameter.");
         return form;
+    }
+
+    private static IReadOnlySet<string> ReadIncludes(IFormCollection form, string resourceType)
+    {
+        var supported = FhirSearchIncludes.For(resourceType);
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        if (!form.TryGetValue("_include", out var values)) return result;
+        foreach (var value in values)
+        {
+            // Swagger can send an empty form field when no include is selected.
+            if (string.IsNullOrWhiteSpace(value)) continue;
+            if (!supported.Contains(value, StringComparer.Ordinal))
+                throw new PopulationDataException(
+                    PopulationErrorKind.InvalidPatientContext,
+                    "Unsupported _include value for this resource type.");
+            result.Add(value);
+        }
+        return result;
     }
 
     private static string RequiredSingleValue(IFormCollection form, string name)

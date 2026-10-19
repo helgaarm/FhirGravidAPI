@@ -72,31 +72,6 @@ public sealed class DevelopmentTestModeTests
         Assert.Contains("loopback-only listener", exception.ToString());
     }
 
-    [Fact]
-    public async Task Swagger_can_issue_context_and_read_fhir_without_inbound_helseid()
-    {
-        await using var factory = new DevelopmentTestModeFactory();
-        using var client = factory.CreateClient();
-
-        using var contextResponse = await client.PostAsync(
-            "/test/patient-context/synthetic_1",
-            null,
-            TestContext.Current.CancellationToken);
-        contextResponse.EnsureSuccessStatusCode();
-        using var contextJson = JsonDocument.Parse(await contextResponse.Content.ReadAsStringAsync(
-            TestContext.Current.CancellationToken));
-        var patientId = contextJson.RootElement.GetProperty("patientId").GetString();
-        var patientContext = contextJson.RootElement.GetProperty("patientContext").GetString();
-
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"/fhir/Patient/{patientId}");
-        request.Headers.TryAddWithoutValidation("X-Patient-Context", patientContext);
-        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
-        var json = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("\"resourceType\":\"Patient\"", json);
-    }
-
     [Theory]
     [InlineData("/fhir/Patient/_search", "identifier", "Patient")]
     [InlineData("/fhir/Observation/_search", "patient.identifier", "Observation")]
@@ -201,7 +176,8 @@ public sealed class DevelopmentTestModeTests
             new KeyValuePair<string, string>("patient.identifier", "01019012345"),
             new KeyValuePair<string, string>("code", string.Empty),
             new KeyValuePair<string, string>("category", string.Empty),
-            new KeyValuePair<string, string>("date", string.Empty)
+            new KeyValuePair<string, string>("date", string.Empty),
+            new KeyValuePair<string, string>("_include", string.Empty)
         ]);
 
         using var response = await client.PostAsync(
@@ -251,7 +227,7 @@ public sealed class DevelopmentTestModeTests
     }
 
     [Fact]
-    public async Task Swagger_documents_the_patient_context_header()
+    public async Task Swagger_documents_only_metadata_GET_and_POST_searches()
     {
         await using var factory = new DevelopmentTestModeFactory();
         using var client = factory.CreateClient();
@@ -262,18 +238,27 @@ public sealed class DevelopmentTestModeTests
         var json = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("\"name\": \"X-Patient-Context\"", json);
-        Assert.Contains("/fhir/Patient/{id}", json);
+        Assert.DoesNotContain("X-Patient-Context", json);
+        Assert.DoesNotContain("/fhir/Patient/{id}", json);
+        Assert.DoesNotContain("/test/patient-context", json);
+        using var document = JsonDocument.Parse(json);
+        var paths = document.RootElement.GetProperty("paths");
+        Assert.Equal(5, paths.EnumerateObject().Count());
+        Assert.True(paths.GetProperty("/fhir/metadata").TryGetProperty("get", out _));
+        Assert.All(paths.EnumerateObject().Where(path => path.Name != "/fhir/metadata"),
+            path => Assert.Equal("post", Assert.Single(path.Value.EnumerateObject()).Name));
     }
 
-    [Fact]
-    public async Task Swagger_documents_local_nin_search_as_form_body_without_context_header()
+    [Theory]
+    [InlineData("/swagger/v1/swagger.json")]
+    [InlineData("/openapi/v1.json")]
+    public async Task Openapi_documents_local_nin_search_and_repeated_includes(string path)
     {
         await using var factory = new DevelopmentTestModeFactory();
         using var client = factory.CreateClient();
 
         using var response = await client.GetAsync(
-            "/swagger/v1/swagger.json",
+            path,
             TestContext.Current.CancellationToken);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(
             TestContext.Current.CancellationToken));
@@ -289,10 +274,18 @@ public sealed class DevelopmentTestModeTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(schema.GetProperty("properties").TryGetProperty("patient.identifier", out _));
+        Assert.Equal("patient.identifier", Assert.Single(schema.GetProperty("required").EnumerateArray()).GetString());
         Assert.True(schema.GetProperty("properties").TryGetProperty("code", out _));
         Assert.True(schema.GetProperty("properties").TryGetProperty("category", out _));
         Assert.True(schema.GetProperty("properties").TryGetProperty("date", out _));
         Assert.DoesNotContain("X-Patient-Context", operation.ToString());
+        var include = schema.GetProperty("properties").GetProperty("_include");
+        Assert.Equal("array", include.GetProperty("type").GetString());
+        Assert.Contains(include.GetProperty("items").GetProperty("enum").EnumerateArray(),
+            value => value.GetString() == "Observation:focus");
+        var encoding = operation.GetProperty("requestBody").GetProperty("content")
+            .GetProperty("application/x-www-form-urlencoded").GetProperty("encoding").GetProperty("_include");
+        Assert.True(encoding.GetProperty("explode").GetBoolean());
     }
 
     [Fact]
@@ -384,14 +377,12 @@ public sealed class DevelopmentTestModeFactory(
         var privateJwk = CreatePrivateJwk();
         builder.UseEnvironment("Development");
         builder.UseSetting("DevelopmentTestMode:Enabled", "true");
-        builder.UseSetting("DevelopmentTestMode:Subject", "swagger-integration-user");
         builder.UseSetting("Dhg:Environment", "Test");
         builder.ConfigureLogging(logging => logging.ClearProviders());
         builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
             new Dictionary<string, string?>
             {
                 ["DevelopmentTestMode:Enabled"] = "true",
-                ["DevelopmentTestMode:Subject"] = "swagger-integration-user",
                 ["Dhg:Environment"] = "Test",
                 ["HelseId:Authority"] = "https://helseid-sts.test.nhn.no",
                 ["HelseId:FacadeAudience"] = "nhn:population-data-facade",

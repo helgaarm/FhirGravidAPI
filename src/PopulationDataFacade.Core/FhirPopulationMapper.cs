@@ -10,7 +10,8 @@ public interface IFhirPopulationMapper
     IReadOnlyList<Observation> MapObservations(PopulationSnapshot snapshot, PopulationObservationSearch search);
     IReadOnlyList<Encounter> MapEncounters(PopulationSnapshot snapshot);
     IReadOnlyList<CareTeam> MapCareTeams(PopulationSnapshot snapshot);
-    Bundle SearchBundle(IEnumerable<Resource> resources, Uri? serviceBase = null);
+    IReadOnlyList<Resource> IncludedSearchResources(PopulationSnapshot snapshot, IEnumerable<Resource> matches, IReadOnlySet<string> includes);
+    Bundle SearchBundle(IEnumerable<Resource> resources, Uri? serviceBase = null, IEnumerable<Resource>? included = null);
     CapabilityStatement CapabilityStatement(Uri serviceBase);
 }
 
@@ -111,7 +112,52 @@ public sealed class FhirPopulationMapper : IFhirPopulationMapper
             .Select(x => MapCareTeam(snapshot.Patient.LogicalId, x))
             .ToArray();
 
-    public Bundle SearchBundle(IEnumerable<Resource> resources, Uri? serviceBase = null)
+    public IReadOnlyList<Resource> IncludedSearchResources(
+        PopulationSnapshot snapshot,
+        IEnumerable<Resource> matches,
+        IReadOnlySet<string> includes)
+    {
+        var references = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var resource in matches)
+        {
+            switch (resource)
+            {
+                case Observation observation:
+                    Add("Observation:subject", observation.Subject);
+                    if (includes.Contains("Observation:focus"))
+                        foreach (var focus in observation.Focus) Add("Observation:focus", focus);
+                    Add("Observation:encounter", observation.Encounter);
+                    break;
+                case Encounter encounter:
+                    Add("Encounter:patient", encounter.Subject);
+                    break;
+                case CareTeam careTeam:
+                    Add("CareTeam:patient", careTeam.Subject);
+                    break;
+            }
+        }
+
+        if (references.Count == 0) return [];
+        // All targets come from the same maternal snapshot; no further source reads or cache.
+        var candidates = new Resource[] { MapPatient(snapshot.Patient) }
+            .Concat(MapFetusPatients(snapshot))
+            .Concat(MapEncounters(snapshot))
+            .ToDictionary(resource => $"{resource.TypeName}/{resource.Id}", StringComparer.Ordinal);
+        return references.Select(reference => candidates.TryGetValue(reference, out var resource)
+                ? resource
+                : throw new PopulationDataException(
+                    PopulationErrorKind.SourceContractInvalid,
+                    "A requested search inclusion cannot be resolved in the current pregnancy snapshot."))
+            .ToArray();
+
+        void Add(string include, ResourceReference? reference)
+        {
+            if (includes.Contains(include) && reference?.Reference is { } value)
+                references.Add(value);
+        }
+    }
+
+    public Bundle SearchBundle(IEnumerable<Resource> resources, Uri? serviceBase = null, IEnumerable<Resource>? included = null)
     {
         var materialized = resources.ToArray();
         var bundle = new Bundle
@@ -121,19 +167,23 @@ public sealed class FhirPopulationMapper : IFhirPopulationMapper
             Timestamp = DateTimeOffset.UtcNow
         };
 
-        foreach (var resource in materialized)
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var resource in materialized) Add(resource, Bundle.SearchEntryMode.Match);
+        foreach (var resource in included ?? []) Add(resource, Bundle.SearchEntryMode.Include);
+        return bundle;
+
+        void Add(Resource resource, Bundle.SearchEntryMode mode)
         {
+            if (!seen.Add($"{resource.TypeName}/{resource.Id}")) return;
             bundle.Entry.Add(new Bundle.EntryComponent
             {
                 FullUrl = serviceBase is null
                     ? null
                     : new Uri(serviceBase, $"fhir/{resource.TypeName}/{resource.Id}").ToString(),
                 Resource = resource,
-                Search = new Bundle.SearchComponent { Mode = Bundle.SearchEntryMode.Match }
+                Search = new Bundle.SearchComponent { Mode = mode }
             });
         }
-
-        return bundle;
     }
 
     public CapabilityStatement CapabilityStatement(Uri serviceBase) => new()
@@ -155,13 +205,12 @@ public sealed class FhirPopulationMapper : IFhirPopulationMapper
             new Hl7.Fhir.Model.CapabilityStatement.RestComponent
             {
                 Mode = Hl7.Fhir.Model.CapabilityStatement.RestfulCapabilityMode.Server,
-                Documentation = "GET operations use a protected logical patient context. POST _search accepts NIN only in an application/x-www-form-urlencoded request body; authentication depends on the configured hosting mode. NIN in a GET URL is not supported.",
+                Documentation = "POST-only search interface. POST _search accepts NIN only in an application/x-www-form-urlencoded request body; authentication depends on the configured hosting mode. Resource read and GET search are not supported. Use the advertised _include values to resolve references within search bundles. GET /metadata returns this CapabilityStatement.",
                 Resource =
                 [
                     ResourceCapability(
                         ResourceType.Patient,
                         true,
-                        Hl7.Fhir.Model.CapabilityStatement.TypeRestfulInteraction.Read,
                         Hl7.Fhir.Model.CapabilityStatement.TypeRestfulInteraction.SearchType),
                     ResourceCapability(
                         ResourceType.Observation,
@@ -366,15 +415,10 @@ public sealed class FhirPopulationMapper : IFhirPopulationMapper
         Interaction = interactions
             .Select(interaction => new CapabilityStatement.ResourceInteractionComponent { Code = interaction })
             .ToList(),
+        SearchInclude = FhirSearchIncludes.For(resourceType.ToString()).ToList(),
         SearchParam = resourceType is ResourceType.Observation
             ?
             [
-                new CapabilityStatement.SearchParamComponent
-                {
-                    Name = "patient",
-                    Type = SearchParamType.Reference,
-                    Definition = "http://hl7.org/fhir/SearchParameter/clinical-patient"
-                },
                 new CapabilityStatement.SearchParamComponent
                 {
                     Name = "patient.identifier",
@@ -402,12 +446,6 @@ public sealed class FhirPopulationMapper : IFhirPopulationMapper
             : resourceType is ResourceType.Encounter or ResourceType.CareTeam
                 ?
                 [
-                    new CapabilityStatement.SearchParamComponent
-                    {
-                        Name = "patient",
-                        Type = SearchParamType.Reference,
-                        Definition = "http://hl7.org/fhir/SearchParameter/clinical-patient"
-                    },
                     new CapabilityStatement.SearchParamComponent
                     {
                         Name = "patient.identifier",

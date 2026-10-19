@@ -1,4 +1,4 @@
-# Pasient-ID og beskyttet pasientkontekst
+# Pasient-ID og lokal POST-testing
 
 Fasaden skiller FHIR-pasient-ID fra fødselsnummer. Fødselsnummer returneres ikke som `Patient.id` eller `Patient.identifier`.
 
@@ -10,7 +10,6 @@ Fasaden skiller FHIR-pasient-ID fra fødselsnummer. Fødselsnummer returneres ik
     <tr><td>Alias, for eksempel <code>synthetic_1</code></td><td>Lokalt navn på en konfigurert syntetisk testpasient</td></tr>
     <tr><td><code>LogicalId</code>, for eksempel <code>patient-test-1</code></td><td>FHIR <code>Patient.<wbr>id</code> i lokal testmodus</td></tr>
     <tr><td>Fødselsnummer</td><td>Sendes bare til DHG i påkrevd header eller mottas i POST <code>_search</code>-kroppen</td></tr>
-    <tr><td><code>patientContext</code></td><td>Kortlivet, beskyttet binding mellom logisk ID, fødselsnummer, subjekt og utløp</td></tr>
     <tr><td>Pseudonym pasient-ID</td><td>FHIR <code>Patient.<wbr>id</code> fra HMAC ved POST <code>_search</code> utenfor lokal aliasmodus, inkludert anonym Azure Test</td></tr>
     <tr><td>Foster-ID</td><td>Pseudonym FHIR-ID fra morens logiske ID, aktiv DHG-post og positiv <code>fosterId</code></td></tr>
   </tbody>
@@ -40,43 +39,17 @@ dotnet user-secrets set "PatientContext:TestAliases:synthetic_1:NationalIdentity
 
 `LogicalId` må følge FHIR-formatet `[A-Za-z0-9.-]{1,64}`, være unikt ved sammenligning som skiller mellom store og små bokstaver, og være forskjellig fra alle konfigurerte fødselsnumre.
 
-I lokal `DevelopmentTestMode` utstedes pasientkonteksten slik:
+Kjør API-et med `DevelopmentTestMode:Enabled=true` og bruk fødselsnummeret fra et konfigurert alias i POST-skjemaet. Aliasnavnet sendes ikke til API-et.
 
 ```powershell
-$facadeBase = "https://localhost:7184"
-$selection = Invoke-RestMethod `
-  -Method Post `
-  -Uri "$facadeBase/test/patient-context/synthetic_1"
-
-$headers = @{
-  "X-Patient-Context" = $selection.patientContext
-  Accept = "application/fhir+json"
-}
-
-$patient = Invoke-RestMethod `
-  -Uri "$facadeBase/fhir/Patient/$($selection.patientId)" `
-  -Headers $headers
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+$env:DevelopmentTestMode__Enabled = 'true'
+dotnet run --project src/PopulationDataFacade.Api
 ```
 
-Endepunktet returnerer:
+`GET /fhir/metadata` returnerer CapabilityStatement. Kliniske GET-ruter og `POST /test/patient-context/{alias}` er fjernet. `X-Patient-Context` brukes ikke lenger. Innstillingene `HeaderName` og `Lifetime` har ingen funksjon. Konfigurasjonsnavnet `PatientContext` beholdes for HMAC-nøkkel og lokale testaliaser.
 
-```json
-{
-  "patientId": "patient-test-1",
-  "patientContext": "<kortlivet-beskyttet-verdi>"
-}
-```
-
-Standard levetid er ti minutter. Følgende GET-operasjoner krever samme `patientId` i ruten eller søket som i pasientkonteksten:
-
-```text
-GET /fhir/Patient/{id}
-GET /fhir/Observation?patient={id}
-GET /fhir/Encounter?patient={id}
-GET /fhir/CareTeam?patient={id}
-```
-
-En foster-ID som er returnert i `Observation.focus`, leses med morens pasientkontekst. Bare fostre i det samme DHG-øyeblikksbildet godtas.
+For mor og foster i samme svar brukes POST Observation-søk med gjentatte `_include`-felt. Se [lokal test og referanseoppløsning](post-search-includes.md).
 
 ## POST-søk og tilgangsmoduser
 
@@ -105,9 +78,8 @@ I autentisert modus må DPoP-beviset være nytt for hvert kall. `htm` er HTTP-me
 
 I lokal `DevelopmentTestMode` er POST-søkene anonyme, men fødselsnummeret må samsvare med ett konfigurert testalias. Returnerte ressurser bruker aliasets `LogicalId`.
 
-Den publiserte Azure-testinstansen bruker `AllowAnonymousHosting` i `Staging`: POST-søk krever ingen innkommende token, DPoP-bevis eller pasientkontekst. Identifikatoren trenger ikke et lokalt alias. Azure håndterer utgående DHG-autorisasjon med en konfigurert syntetisk testidentitet. Azure-oppsettet har ingen testaliaser og utsteder derfor ingen aliasbasert kontekst for GET-operasjonene. Bruk POST-søk som beskrevet i [Azure-guiden](azure-test-deployment.md).
+Den publiserte Azure-testinstansen bruker `AllowAnonymousHosting` i `Staging`: POST-søk krever ingen innkommende token, DPoP-bevis eller pasientkontekst. Identifikatoren trenger ikke et lokalt alias. Azure håndterer utgående DHG-autorisasjon med en konfigurert syntetisk testidentitet. Azure-oppsettet har ingen pasientaliaser. Nye lokale API-endringer er ikke publisert automatisk. Bruk POST-søk som beskrevet i [Azure-guiden](azure-test-deployment.md).
 
-GET-kontekst bindes til HelseID-subjektet i autentisert modus, til `DevelopmentTestMode:Subject` lokalt og til fast `hosted-dhg-test` i anonym hosting. De faste testsubjektene identifiserer ikke en bruker.
 
 ```powershell
 $secureNin = Read-Host "Godkjent syntetisk DHG Test-identifikator" -AsSecureString
@@ -132,20 +104,19 @@ Eksemplet over er for anonym testmodus. I autentisert modus legges forespørsels
     <tr><th width="50%" scope="col">Respons</th><th width="50%" scope="col">Betydning</th></tr>
   </thead>
   <tbody>
-    <tr><td><code>400</code></td><td>Pasientkonteksten, skjemaet eller fødselsnummerformatet er ugyldig</td></tr>
+    <tr><td><code>400</code></td><td>Skjemaet, inkluderingene eller fødselsnummerformatet er ugyldig</td></tr>
     <tr><td><code>401</code></td><td>Innkommende HelseID/DPoP i autentisert modus, eller utgående DHG-autorisasjon, er ugyldig</td></tr>
-    <tr><td><code>403</code></td><td>Tilgangsomfang, pasientkontekst, DHG-tilgang eller DHG-samtykke avvises</td></tr>
-    <tr><td><code>404</code></td><td>Alias, pasient, aktivt helsekort eller samsvarende pasient-ID finnes ikke</td></tr>
+    <tr><td><code>403</code></td><td>Tilgangsomfang, DHG-tilgang eller DHG-samtykke avvises</td></tr>
+    <tr><td><code>404</code></td><td>Konfigurert testidentifikator, pasient, aktivt helsekort eller samsvarende pasient-ID finnes ikke</td></tr>
     <tr><td><code>429</code></td><td>DHG har begrenset forespørselsraten</td></tr>
     <tr><td><code>500</code></td><td>Konfigurasjonsfeil eller uventet intern feil</td></tr>
     <tr><td><code>503</code></td><td>HelseID eller DHG er utilgjengelig, eller DHG-kontrakten brytes</td></tr>
   </tbody>
 </table>
 
-Pasientkonteksten skal behandles som sensitiv og ikke legges i kildekontroll, logger, saker eller chat.
 
 Se [API-kontrakt og OpenAPI-begrensninger](api-contract.md) for gjeldende spesifikasjon og [drift](operations.md#feilsøking-når-metadata-virker-men-pasientsøk-feiler) for feilsøking av DHG-avhengighetene.
 
 ## Implementert avgrensning
 
-Aliasendepunktet finnes ikke i produksjon. Repositoriet implementerer ingen produksjonsutsteder for `X-Patient-Context`, og de kontekstbaserte GET-operasjonene har derfor ingen komplett produksjonsflyt. Den HelseID-beskyttede POST `_search`-flyten er implementert separat.
+FHIR-grensesnittet er begrenset til POST-søk og GET metadata. Ingen identitetskobling eller kliniske data mellomlagres for senere GET-kall. STS i innbyggerkontekst er en separat fremtidig flyt.

@@ -25,7 +25,7 @@ Flyten nedenfor beskriver autentisert drift, ikke den anonyme Azure-testinstanse
 1. Klienten sender et HelseID-tilgangstoken og et DPoP-bevis til gatewayen.
 2. Gatewayen validerer token, tilgangsomfang, DPoP-bevis og gjenbruk av bevis.
 3. Det private API-et validerer tokenet på nytt og kontrollerer gatewayens interne hemmelighet.
-4. GET-operasjoner validerer `X-Patient-Context`. POST `_search` validerer fødselsnummeret i forespørselskroppen.
+4. POST `_search` validerer fødselsnummeret i forespørselskroppen. Kliniske GET-operasjoner er fjernet.
 5. Det innkommende tokenet brukes som `subject_token` i HelseID-tokenutvekslingen.
 6. Det utvekslede DHG-tokenet og et nytt DPoP-bevis sendes til DHG. Det innkommende tokenet videresendes ikke.
 
@@ -106,7 +106,7 @@ HELSEID_SCOPE=nhn:population-data-facade/read
 AuthGateway__SharedSecret=<samme-tilfeldige-hemmelighet>
 ```
 
-DPoP-bevisets `htu` må være `https://<AUTH_GATEWAY_EXTERNAL_HOST>/<sti>` uten spørringsstreng eller fragment. For `GET /fhir/Observation?patient=<id>&category=vital-signs` slutter `htu` derfor på `/fhir/Observation`. `htm` må samsvare med den faktiske HTTP-metoden, og hvert kall trenger et nytt bevis. `AUTH_GATEWAY_UPSTREAM_URL` må være en HTTP-loopbackadresse uten sti, spørring eller legitimasjon.
+DPoP-bevisets `htu` må være `https://<AUTH_GATEWAY_EXTERNAL_HOST>/<sti>` uten spørringsstreng eller fragment. For `POST /fhir/Observation/_search` slutter `htu` derfor på `/fhir/Observation/_search`, og `htm` er `POST`. `htm` må samsvare med den faktiske HTTP-metoden, og hvert kall trenger et nytt bevis. `AUTH_GATEWAY_UPSTREAM_URL` må være en HTTP-loopbackadresse uten sti, spørring eller legitimasjon.
 
 `HELSEID_SCOPE` og API-ets `HelseId:FacadeScope` må samsvare; standardverdien er `nhn:population-data-facade/read`. `population.read` er den interne autorisasjonspolicyen, ikke OAuth-tilgangsomfanget. Den publiserte anonyme Azure-testinstansen stiller ingen innkommende scope-krav.
 
@@ -124,8 +124,8 @@ DPoP-bevisets `htu` må være `https://<AUTH_GATEWAY_EXTERNAL_HOST>/<sti>` uten 
   </tbody>
 </table>
 
-`POST /test/patient-context/{alias}` finnes bare utenfor produksjon og krever et konfigurert syntetisk alias. Det krever samme lesetilgang som FHIR-rutene i autentisert modus og er anonymt i lokal `DevelopmentTestMode` og hostet `AllowAnonymousHosting`. Den publiserte Azure-instansen har ingen slike aliaser. Se [pasient-ID og beskyttet pasientkontekst](patient-context-testing.md).
 
-Repositoriet har ingen produksjonsutsteder for `X-Patient-Context`. De kontekstbaserte GET-operasjonene har derfor ingen komplett produksjonsflyt. POST `_search` er implementert separat og krever HelseID i autentisert drift.
 
 Når applikasjons- eller DHG-miljøet er produksjon, er Swagger og OpenAPI deaktivert. `Swagger:EnabledInProduction=true` aktiverer rutene med den interne policyen `population.read`, som kontrollerer det konfigurerte OAuth-tilgangsomfanget.
+
+Kliniske GET-operasjoner, `X-Patient-Context` og aliasendepunktet er fjernet. `GET /fhir/metadata` beholdes. POST-søk kan inkludere refererte ressurser fra samme DHG-øyeblikksbilde; ingen ny mellomlagring eller endring av autentisert tilgang er innført. Se [POST og relasjoner](post-search-includes.md).

@@ -1787,7 +1787,7 @@ public sealed class MappingTests
         Assert.Empty(observation.SupportedProfile);
         Assert.Contains(observation.SearchParam, parameter => parameter.Name == "category");
         Assert.Contains(observation.SearchParam, parameter => parameter.Name == "date");
-        Assert.Contains(careTeam.SearchParam, parameter => parameter.Name == "patient");
+        Assert.DoesNotContain(careTeam.SearchParam, parameter => parameter.Name == "patient");
         Assert.Contains(careTeam.SearchParam, parameter => parameter.Name == "patient.identifier");
     }
 

@@ -87,6 +87,49 @@ public sealed class AnonymousTestHostingTests
     }
 
     [Fact]
+    public async Task Forwarded_https_scheme_is_used_in_metadata_and_bundle_references()
+    {
+        await using var original = new RealGatewayAuthenticationFactory();
+        await using var hosted = Configure(original);
+        await using var factory = hosted.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("ReverseProxy:ForwardedHeadersEnabled", "true");
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IPopulationDataService>();
+                services.AddSingleton<IPopulationDataService, FixedPopulationDataService>();
+            });
+        });
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("http://localhost")
+        });
+        client.DefaultRequestHeaders.Add("X-Forwarded-Proto", "https");
+        using var metadataResponse = await client.GetAsync("/fhir/metadata", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, metadataResponse.StatusCode);
+        using var metadata = JsonDocument.Parse(await metadataResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("https://localhost/fhir/metadata", metadata.RootElement.GetProperty("url").GetString());
+
+        using var form = new FormUrlEncodedContent(new KeyValuePair<string, string>[]
+        {
+            new("patient.identifier", "01019012345"),
+            new("_include", "Observation:subject"),
+            new("_include", "Observation:focus"),
+            new("_include", "Observation:encounter")
+        });
+        using var response = await client.PostAsync("/fhir/Observation/_search", form, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var bundle = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        var entries = bundle.RootElement.GetProperty("entry").EnumerateArray().ToArray();
+        var urls = entries.Select(entry => entry.GetProperty("fullUrl").GetString()!).ToHashSet();
+        Assert.All(urls, url => Assert.StartsWith("https://localhost/fhir/", url));
+        var fetalObservation = entries.Single(entry => entry.GetProperty("resource").GetProperty("id").GetString() == "obs-fetal-heart-rate")
+            .GetProperty("resource");
+        foreach (var reference in new[] { fetalObservation.GetProperty("subject"), fetalObservation.GetProperty("focus")[0], fetalObservation.GetProperty("encounter") })
+            Assert.Contains("https://localhost/fhir/" + reference.GetProperty("reference").GetString(), urls);
+    }
+
+    [Fact]
     public async Task Anonymous_search_still_validates_input_before_requesting_DHG()
     {
         await using var original = new RealGatewayAuthenticationFactory();

@@ -4,19 +4,18 @@
 
 Bruk `/swagger/v1/swagger.json` som primær generert spesifikasjon for forespørsler og Swagger UI på `/swagger/index.html` for interaktiv testing. Les også identifikatorreglene og feilkontrakten nedenfor før klientimplementering.
 
-`/openapi/v1.json` genereres separat av ASP.NET Core. Dokumentet mangler for tiden POST `_search`-kroppene og den påkrevde `X-Patient-Context`-headeren for GET-operasjoner med pasientdata. Det bør derfor ikke brukes som grunnlag for klientgenerering. Den komplette beskrivelsen av disse forespørslene finnes i Swagger-spesifikasjonen, gjennom `PatientContextHeaderOperationFilter`.
-
-Også Swagger-spesifikasjonen har begrensninger: den angir identifikatorfeltet som en streng uten det komplette formatkravet, og lister ikke alle feilstatusene. For eksempel kan en `503` vises som «Undocumented» selv om API-et returnerer en kontrollert `OperationOutcome`. Feiltabellen nedenfor supplerer begge genererte dokumentene. Lik kontrakt i de to generatorene og komplett responsmetadata gjenstår som implementasjonsarbeid.
+`/openapi/v1.json` genereres separat av ASP.NET Core. Begge generatorene bruker `FhirSearchOperationFilter` for POST-skjemaer, identifikatorformat og gjentatte `_include`-felt. Noen feilsvar, blant annet `503`, mangler fortsatt i generert responsmetadata; feiltabellen nedenfor supplerer spesifikasjonene.
 
 ## Forespørsler og identifikatorer
 
 - POST `_search` bruker `application/x-www-form-urlencoded`, maksimalt 4096 byte og ingen `X-Patient-Context`.
 - `Patient/_search` krever `identifier`. `Observation/_search`, `Encounter/_search` og `CareTeam/_search` krever `patient.identifier`.
 - Identifikatoren må forekomme nøyaktig én gang og bestå av elleve ASCII-sifre. Ingen identifikatorsystemer, `system|value`, kontrollsifferkontroll eller validering av identifikatortype er implementert.
-- GET-operasjoner med pasientdata krever beskyttet pasientkontekst, normalt i `X-Patient-Context`. Headernavnet kan konfigureres med `PatientContext:HeaderName`.
+- `GET /fhir/metadata` er eneste FHIR GET-operasjon og returnerer CapabilityStatement. Kliniske GET-ruter og aliasendepunktet er fjernet.
+- POST Observation støtter gjentatt `_include` med `Observation:subject`, `Observation:focus` og `Observation:encounter`. Encounter og CareTeam støtter henholdsvis `Encounter:patient` og `CareTeam:patient`. Se [inkluderinger](post-search-includes.md).
 - Lokal utvikling og publisert Azure Test tillater anonyme konsumentkall. Ordinær autentisert drift krever HelseID/DPoP og konfigurert scope, som standard `nhn:population-data-facade/read`.
 
-Se [pasient-ID og kontekst](patient-context-testing.md), [Azure-bruk](azure-test-deployment.md) og [FHIR-spørringer](../examples/fhir-queries.md). NIN returneres ikke i `Patient.identifier`; morens Patient kan inneholde navn og adresse fra DHG.
+Se [pasient-ID og lokal testing](patient-context-testing.md), [Azure-bruk](azure-test-deployment.md) og [FHIR-spørringer](../examples/fhir-queries.md). NIN returneres ikke i `Patient.identifier`; morens Patient kan inneholde navn og adresse fra DHG.
 
 ## Svar og feil
 
@@ -24,10 +23,10 @@ Vellykkede søk gir `200` med FHIR `Bundle`. Feil fra fasadens kontrollerte feil
 
 | HTTP | Betydning |
 | --- | --- |
-| 400 | Ugyldig pasientkontekst, identifikatorformat, skjema eller søkefilter |
+| 400 | Ugyldig inkludering, identifikatorformat, skjema eller søkefilter |
 | 401 | Ugyldig innkommende autentisering i autentisert modus, eller avvist utgående DHG-autorisasjon |
-| 403 | Manglende scope, avvist pasientkontekst, DHG-tilgang eller samtykke |
-| 404 | Ukjent alias eller pasient, eller manglende aktivt helsekort |
+| 403 | Manglende scope, avvist DHG-tilgang eller samtykke |
+| 404 | Ukjent testidentifikator eller pasient, eller manglende aktivt helsekort |
 | 429 | DHG-begrensning etter klientens eventuelle nye forsøk |
 | 500 | Konfigurasjonsfeil eller uventet intern feil |
 | 503 | DHG-/HelseID-avhengighet utilgjengelig, tidsavbrudd eller ugyldig DHG-kontrakt |

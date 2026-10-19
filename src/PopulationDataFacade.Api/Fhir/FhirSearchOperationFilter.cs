@@ -1,18 +1,19 @@
-using Microsoft.Extensions.Options;
 using Microsoft.OpenApi.Models;
-using PopulationDataFacade.Api.Security;
+using PopulationDataFacade.Core;
+using Microsoft.OpenApi.Any;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace PopulationDataFacade.Api.Fhir;
 
-public sealed class PatientContextHeaderOperationFilter(
-    IOptions<PatientContextOptions> options) : IOperationFilter
+public sealed class FhirSearchOperationFilter : IOperationFilter
 {
     public void Apply(OpenApiOperation operation, OperationFilterContext context)
+        => Apply(operation, context.ApiDescription.RelativePath, context.ApiDescription.HttpMethod);
+
+    public static void Apply(OpenApiOperation operation, string? path, string? method)
     {
-        var path = context.ApiDescription.RelativePath;
         var ninSearch =
-            context.ApiDescription.HttpMethod?.Equals("POST", StringComparison.OrdinalIgnoreCase) == true &&
+            method?.Equals("POST", StringComparison.OrdinalIgnoreCase) == true &&
             path?.EndsWith("/_search", StringComparison.OrdinalIgnoreCase) == true;
         if (ninSearch)
         {
@@ -24,6 +25,9 @@ public sealed class PatientContextHeaderOperationFilter(
                 [identifierName] = new()
                 {
                     Type = "string",
+                    Pattern = "^[0-9]{11}$",
+                    MinLength = 11,
+                    MaxLength = 11,
                     Description = "NIN sendes i form body og returneres aldri."
                 }
             };
@@ -42,10 +46,24 @@ public sealed class PatientContextHeaderOperationFilter(
                 properties["date"] = new OpenApiSchema
                 {
                     Type = "string",
-                    Format = "date",
+                    Pattern = "^(eq|ne|gt|lt|ge|le)?[0-9]{4}-[0-9]{2}-[0-9]{2}$",
                     Description = "Valgfri FHIR date search: yyyy-MM-dd med optional eq, ne, gt, lt, ge eller le prefix."
                 };
             }
+
+            var resourceType = path.Split('/')[1];
+            var includes = FhirSearchIncludes.For(resourceType);
+            if (includes.Count > 0)
+                properties["_include"] = new OpenApiSchema
+                {
+                    Type = "array",
+                    Items = new OpenApiSchema
+                    {
+                        Type = "string",
+                        Enum = includes.Select(value => (IOpenApiAny)new OpenApiString(value)).ToList()
+                    },
+                    Description = "Optional. Omit or leave empty to return only matching resources. Repeat _include for each related resource to return. Included resources do not count toward Bundle.total. No wildcards or recursive inclusions."
+                };
 
             operation.RequestBody = new OpenApiRequestBody
             {
@@ -59,28 +77,14 @@ public sealed class PatientContextHeaderOperationFilter(
                             Type = "object",
                             Properties = properties,
                             Required = new HashSet<string> { identifierName }
+                        },
+                        Encoding = includes.Count == 0 ? new() : new Dictionary<string, OpenApiEncoding>
+                        {
+                            ["_include"] = new() { Style = ParameterStyle.Form, Explode = true }
                         }
                     }
                 }
             };
-            return;
         }
-
-        if (path is null ||
-            (!path.StartsWith("fhir/Patient/", StringComparison.OrdinalIgnoreCase) &&
-             !path.StartsWith("fhir/Observation", StringComparison.OrdinalIgnoreCase) &&
-             !path.StartsWith("fhir/Encounter", StringComparison.OrdinalIgnoreCase) &&
-             !path.StartsWith("fhir/CareTeam", StringComparison.OrdinalIgnoreCase)))
-            return;
-
-        operation.Parameters ??= [];
-        operation.Parameters.Add(new OpenApiParameter
-        {
-            Name = options.Value.HeaderName,
-            In = ParameterLocation.Header,
-            Required = true,
-            Description = "Protected patient context returnert av POST /test/patient-context/{alias}.",
-            Schema = new OpenApiSchema { Type = "string" }
-        });
     }
 }

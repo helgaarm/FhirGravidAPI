@@ -121,6 +121,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'ASPNETCORE_URLS', value: 'http://127.0.0.1:8081' }
             { name: 'ASPNETCORE_HTTP_PORTS', value: '' }
             { name: 'AllowedHosts', value: '${publicHost};localhost;127.0.0.1' }
+            { name: 'ReverseProxy__ForwardedHeadersEnabled', value: 'true' }
             { name: 'DevelopmentTestMode__Enabled', value: 'false' }
             { name: 'Swagger__PublicTestDocumentation', value: 'true' }
             { name: 'Dhg__Environment', value: 'Test' }

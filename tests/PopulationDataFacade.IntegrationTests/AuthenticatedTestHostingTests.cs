@@ -28,7 +28,7 @@ public sealed class AuthenticatedTestHostingTests
     }
 
     [Theory]
-    [InlineData("/fhir/Patient/patient-1")]
+    [InlineData("/fhir/Patient/_search")]
     [InlineData("/swagger/v1/swagger.json")]
     [InlineData("/openapi/v1.json")]
     public async Task Hosted_test_tokens_preserve_incoming_authentication(string path)
@@ -37,7 +37,9 @@ public sealed class AuthenticatedTestHostingTests
         await using var factory = Configure(original);
         using var client = factory.CreateClient();
 
-        using var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
+        using var response = path.EndsWith("/_search", StringComparison.Ordinal)
+            ? await client.PostAsync(path, null, TestContext.Current.CancellationToken)
+            : await client.GetAsync(path, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Contains(response.Headers.WwwAuthenticate, challenge => challenge.Scheme == "DPoP");
@@ -103,17 +105,14 @@ public sealed class AuthenticatedTestHostingTests
     }
 
     [Theory]
-    [InlineData("/fhir/Patient/patient-1")]
-    [InlineData("/fhir/Observation")]
-    [InlineData("/test/patient-context/synthetic")]
-    public async Task Public_documentation_does_not_open_clinical_or_test_support_operations(string path)
+    [InlineData("/fhir/Patient/_search")]
+    [InlineData("/fhir/Observation/_search")]
+    public async Task Public_documentation_does_not_open_clinical_searches(string path)
     {
         await using var original = new RealGatewayAuthenticationFactory();
         await using var factory = Configure(original, publicSwagger: true);
         using var client = factory.CreateClient();
-        using var response = path.StartsWith("/test/", StringComparison.Ordinal)
-            ? await client.PostAsync(path, null, TestContext.Current.CancellationToken)
-            : await client.GetAsync(path, TestContext.Current.CancellationToken);
+        using var response = await client.PostAsync(path, null, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 

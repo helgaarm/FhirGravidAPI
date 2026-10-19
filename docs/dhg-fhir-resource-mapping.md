@@ -55,7 +55,7 @@ Fasaden bruker ingen alternativ datakilde og har ikke varig klinisk mellomlagrin
 
 ## Patient og foster
 
-Morens `Patient.id` kommer fra pasientkonteksten eller HMAC-pseudonymiseringen. Den er aldri et fødselsnummer. Navn og bostedsadresse fra `mother` mappes til `Patient.name` og `Patient.address`. Fødeland fra Volven 9043 bruker HL7-utvidelsen `patient-birthPlace`. `mother.language` mappes til `Patient.communication.language`, og `mother.needsLanguageInterpreter` bruker HL7-utvidelsen `patient-interpreterRequired`.
+Morens `Patient.id` kommer fra lokal aliaskonfigurasjon eller HMAC-pseudonymiseringen. Den er aldri et fødselsnummer. Navn og bostedsadresse fra `mother` mappes til `Patient.name` og `Patient.address`. Fødeland fra Volven 9043 bruker HL7-utvidelsen `patient-birthPlace`. `mother.language` mappes til `Patient.communication.language`, og `mother.needsLanguageInterpreter` bruker HL7-utvidelsen `patient-interpreterRequired`.
 
 Yrkesaktivitet siste seks måneder, stillingsprosent fra 0 til 100 og uparset tekst for yrke og bransje mappes til `Observation` med kategorien `social-history`.
 
@@ -71,7 +71,7 @@ Fastlege og jordmor mappes til inneholdte `Practitioner`, `Organization` og `Pra
 
 ## Søk
 
-GET-søk bruker logisk pasient-ID og `X-Patient-Context`. Observation støtter filtrene `code`, `category` og dagspresis `date`.
+Kliniske søk bruker POST med NIN i skjemaet. `_include` kan returnere refererte ressurser fra samme øyeblikksbilde; se [POST og relasjoner](post-search-includes.md). Observation støtter filtrene `code`, `category` og dagspresis `date`.
 
 POST `_search` mottar fødselsnummer i forespørselskroppen. I autentisert drift kreves HelseID og pseudonym `Patient.id` fra HMAC. Lokal `DevelopmentTestMode` bruker et konfigurert testalias. Pasientvalget endrer ikke den kliniske mappingen.
 

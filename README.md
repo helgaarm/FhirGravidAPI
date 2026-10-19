@@ -5,7 +5,7 @@ En skrivebeskyttet .NET 9-fasade som henter det aktive digitale helsekortet fra 
 ## Løsningen
 
 - `auth-gateway` videresender til det private API-et. I autentisert modus valideres HelseID-tilgangstoken, DPoP-bevis, tilgangsomfang og gjenbruk av bevis.
-- `PopulationDataFacade.Api` håndterer tilgangsmodus, pasientkontekst og FHIR JSON. JWT-et og gatewayens interne hemmelighet valideres i autentisert modus.
+- `PopulationDataFacade.Api` håndterer tilgangsmodus, pasientidentitet og FHIR JSON. JWT-et og gatewayens interne hemmelighet valideres i autentisert modus.
 - `PopulationDataFacade.Core` inneholder kildeuavhengige modeller og FHIR-mapping.
 - `PopulationDataFacade.Infrastructure` inneholder DHG-kontrakter, HelseID-tokenutveksling, DPoP, HTTP-klient og DHG-mapping.
 - `tests` inneholder kontraktstester, mappingtester og HTTP-integrasjonstester.
@@ -14,10 +14,6 @@ Støttede FHIR-operasjoner:
 
 ```text
 GET /fhir/metadata
-GET /fhir/Patient/{id}
-GET /fhir/Observation?patient={id}[&code={system}|{code}][&category={code}][&date={prefix}{yyyy-MM-dd}]
-GET /fhir/Encounter?patient={id}
-GET /fhir/CareTeam?patient={id}
 POST /fhir/Patient/_search                 identifier={nin}
 POST /fhir/Observation/_search     patient.identifier={nin}[&code={system}|{code}][&category={code}][&date={prefix}{yyyy-MM-dd}]
 POST /fhir/Encounter/_search       patient.identifier={nin}
@@ -28,7 +24,7 @@ POST `_search` mottar fødselsnummeret i en `application/x-www-form-urlencoded`-
 
 Identifikatoren må være nøyaktig elleve ASCII-sifre. Det finnes ingen støtte for identifikatorsystem eller `system|value`. Fasaden kontrollerer ikke kontrollsifre eller identifikatortype. Se [identifikatorformat og ID-er](docs/patient-context-testing.md#identifikatorformat-og-id-er). Morens `Patient` kan inneholde navn og adresse fra DHG, men NIN returneres ikke i `Patient.identifier`.
 
-GET-søk med fødselsnummer i URL støttes ikke. Se [pasient-ID og beskyttet testkontekst](docs/patient-context-testing.md) og [FHIR-eksempler](examples/fhir-queries.md).
+Bare metadata har en GET-rute i FHIR-grensesnittet. Kliniske GET-ruter og `POST /test/patient-context/{alias}` er fjernet. Kliniske søk bruker POST. Se [pasient-ID og lokal testing](docs/patient-context-testing.md) og [FHIR-eksempler](examples/fhir-queries.md).
 
 Når DHG leverer en positiv `fetusesVitalSigns[].fosterId`, opprettes en minimal `Patient` for fosteret. Observasjoner om fosteret beholder mor som `subject` og refererer til fosteret med `focus`. Uten positiv `fosterId` beholdes funnet uten `focus` og uten konstruert fosteridentitet. Fosterressursen inneholder ikke fødselsnummer, navn, kjønn, fødselsdato eller identifikator. Manglende konsultasjonsdato gir `Encounter` uten `period` og observasjoner uten `effective[x]`. Se [DHG→FHIR-mapping](docs/dhg-fhir-resource-mapping.md).
 
@@ -62,11 +58,11 @@ $env:PatientContext__TestAliases__synthetic_1__LogicalId = "patient-test-1"
 $env:PatientContext__TestAliases__synthetic_1__NationalIdentityNumber = "<syntetisk-fnr>"
 ```
 
-`PatientContext:PatientIdHmacKey` er påkrevd utenfor `DevelopmentTestMode`. Verdien må være en Base64-kodet hemmelighet på minst 32 byte og være separat fra gatewayhemmeligheten, Data Protection-nøklene og de private HelseID-nøklene. Endring av nøkkelen endrer de pseudonyme FHIR-ID-ene.
+`PatientContext:PatientIdHmacKey` er påkrevd utenfor `DevelopmentTestMode`. Verdien må være en Base64-kodet hemmelighet på minst 32 byte og være separat fra gatewayhemmeligheten og de private HelseID-nøklene. Endring av nøkkelen endrer de pseudonyme FHIR-ID-ene.
 
-Testaliaser og `POST /test/patient-context/{alias}` er deaktivert i produksjon. Pasientkonteksten bindes til HelseID-subjektet i autentisert modus, til et konfigurert fast testsubjekt lokalt og til `hosted-dhg-test` i anonym hosting. Azure-oppsettet har ingen testaliaser. Repositoriet implementerer ingen produksjonsutsteder for `X-Patient-Context`. POST `_search` er en separat implementert flyt.
+Testaliaser brukes bare som lokal tillatelsesliste for POST-søk og er ikke tillatt i produksjon. Azure-oppsettet trenger ingen pasientaliaser. Kontekstheaderen og aliasendepunktet er fjernet; `PatientContext`-konfigurasjonen beholdes for HMAC-nøkkel og lokale testaliaser.
 
-`LogicalId` er den lokale FHIR-ID-en, for eksempel `patient-test-1`. Den må følge formatet `[A-Za-z0-9.-]{1,64}`, være unik ved sammenligning som skiller mellom store og små bokstaver, og være forskjellig fra alle konfigurerte fødselsnumre. Aliasendepunktet returnerer verdien som `patientId` sammen med `patientContext`. Fødselsnummeret eksponeres ikke som FHIR-identifikator.
+`LogicalId` er den lokale FHIR-ID-en, for eksempel `patient-test-1`. Den må følge formatet `[A-Za-z0-9.-]{1,64}`, være unik ved sammenligning som skiller mellom store og små bokstaver, og være forskjellig fra alle konfigurerte fødselsnumre. Fødselsnummeret eksponeres ikke som FHIR-identifikator.
 
 ### Anonym Swagger mot DHG Test
 
@@ -114,9 +110,12 @@ Organisasjonsnummer, helsepersonellidentitet, HPR-nummer og rolle må beskrive �
 
 I Swagger:
 
-1. Kall `POST /test/patient-context/{alias}` med `synthetic_1`.
-2. Kopier `patientId` (den konfigurerte logiske FHIR-ID-en, ikke fødselsnummeret) og `patientContext` fra svaret.
-3. Kall ønsket FHIR-operasjon, bruk samme `patientId` i ruten eller søket, og send `patientContext` i `X-Patient-Context`.
+1. Kall `GET /fhir/metadata` for serverens CapabilityStatement.
+2. Velg en POST `_search`-operasjon og oppgi godkjent syntetisk fødselsnummer i skjemaet.
+3. For mor–foster-relasjoner, legg til `_include=Observation:subject` og `_include=Observation:focus` som separate verdier. Legg også til `Observation:encounter` for konsultasjoner.
+4. Finn de inkluderte ressursene i samme Bundle, uten nye GET-kall.
+
+Se [lokal test av POST og relasjoner](docs/post-search-includes.md). Endringen er lokal; en eksisterende Azure-instans får den først ved en separat publisering.
 
 I lokal `DevelopmentTestMode` godtar de fire POST `_search`-operasjonene fødselsnummeret fra et konfigurert testalias. Fødselsnummeret sendes i forespørselskroppen. Returnerte FHIR-ressurser bruker aliasets `LogicalId` og inneholder ikke fødselsnummeret.
 
@@ -192,7 +191,7 @@ Ikke bruk `--no-build` etter endringer i kode, prosjektfiler eller pakker. Hvis 
 
 Startprofilen kjører API-et på `https://localhost:7184`. Dette er en direkte lokal adresse. Swagger UI og OpenAPI-dokumentet er anonyme i lokal utvikling på `/swagger` og `/openapi/v1.json`. Gjennom gatewayen i `authenticate`-modus krever disse rutene HelseID og DPoP, med unntak av eksplisitt aktivert offentlig testdokumentasjon i Azure Test.
 
-Bruk `/swagger/v1/swagger.json` som primær generert forespørselskontrakt. `/openapi/v1.json` mangler for tiden POST-søkekropper og pasientkontekstheadere. Begge dokumentene har ufullstendig feilmetadata. Se [API-kontrakt og kjente OpenAPI-begrensninger](docs/api-contract.md).
+Bruk `/swagger/v1/swagger.json` som primær generert forespørselskontrakt. `/openapi/v1.json` og Swagger bruker samme beskrivelse av POST-skjemaer og gjentatte `_include`-felt. Begge dokumentene har ufullstendig feilmetadata. Se [API-kontrakt og kjente OpenAPI-begrensninger](docs/api-contract.md).
 
 Lokal `Development` deaktiverer Windows Event Log og beholder konsoll- og feilsøkingslogging. Kontrollerte FHIR-feil returneres derfor som `OperationOutcome` selv om prosessen mangler tilgang til Windows Event Log.
 
@@ -208,7 +207,7 @@ Applikasjonen logger ikke tilgangstoken, private nøkler, fødselsnummer eller k
 
 En vellykket metadata- eller readiness-sjekk bekrefter ikke at pasientdata kan hentes fra DHG. Se [feilsøking når metadata virker, men pasientsøk feiler](docs/operations.md#feilsøking-når-metadata-virker-men-pasientsøk-feiler).
 
-Se [pasient-ID og beskyttet testkontekst](docs/patient-context-testing.md), [arkitektur](docs/architecture.md), [DHG→FHIR-mapping](docs/dhg-fhir-resource-mapping.md), [attributtmapping](docs/dhg-facade-attribute-mapping.md), [mappingmatrise](docs/mapping.md), [DHG-kilde](docs/dhg-source-inventory.md), [datadekning](docs/dhg-population-coverage.md), [SDC-avgrensning](docs/sdc-usage.md), [HelseID-oppsett](docs/helseid-setup.md), [sikkerhet](docs/security.md), [drift](docs/operations.md) og [FHIR-eksempler](examples/fhir-queries.md).
+Se [pasient-ID og lokal testing](docs/patient-context-testing.md), [arkitektur](docs/architecture.md), [DHG→FHIR-mapping](docs/dhg-fhir-resource-mapping.md), [attributtmapping](docs/dhg-facade-attribute-mapping.md), [mappingmatrise](docs/mapping.md), [DHG-kilde](docs/dhg-source-inventory.md), [datadekning](docs/dhg-population-coverage.md), [SDC-avgrensning](docs/sdc-usage.md), [HelseID-oppsett](docs/helseid-setup.md), [sikkerhet](docs/security.md), [drift](docs/operations.md) og [FHIR-eksempler](examples/fhir-queries.md).
 
 ## Bevisste avgrensninger
 

@@ -56,7 +56,7 @@ public sealed class FhirApiTests(FhirFacadeFactory factory) : IClassFixture<Fhir
             .GetProperty("resource")
             .EnumerateArray()
             .Single(resource => resource.GetProperty("type").GetString() == "CareTeam");
-        Assert.Contains(careTeam.GetProperty("searchParam").EnumerateArray(),
+        Assert.DoesNotContain(careTeam.GetProperty("searchParam").EnumerateArray(),
             parameter => parameter.GetProperty("name").GetString() == "patient");
         Assert.Contains(careTeam.GetProperty("searchParam").EnumerateArray(),
             parameter => parameter.GetProperty("name").GetString() == "patient.identifier");
@@ -80,49 +80,25 @@ public sealed class FhirApiTests(FhirFacadeFactory factory) : IClassFixture<Fhir
     }
 
     [Fact]
-    public async Task Patient_read_uses_protected_context_and_never_returns_nin()
+    public async Task Patient_post_search_never_returns_nin()
     {
         using var client = factory.CreateClient();
-        var context = await IssueContextAsync(client);
-        using var request = Authorized(HttpMethod.Get, $"/fhir/Patient/{context.PatientId}", context.Token);
+        using var request = Search("Patient");
 
         using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
         var json = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("\"resourceType\":\"Patient\"", json);
-        Assert.Contains("\"id\":\"patient-1\"", json);
+        Assert.Contains("\"id\":\"patient-", json);
         Assert.DoesNotContain("01019012345", json);
-    }
-
-    [Fact]
-    public async Task Fetal_patient_is_resolvable_only_inside_the_maternal_protected_context()
-    {
-        using var client = factory.CreateClient();
-        var context = await IssueContextAsync(client);
-        using var request = Authorized(HttpMethod.Get, "/fhir/Patient/fetus-1", context.Token);
-
-        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(
-            TestContext.Current.CancellationToken));
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("Patient", json.RootElement.GetProperty("resourceType").GetString());
-        Assert.Equal("fetus-1", json.RootElement.GetProperty("id").GetString());
-        Assert.False(json.RootElement.TryGetProperty("identifier", out _));
-        Assert.False(json.RootElement.TryGetProperty("gender", out _));
-        Assert.False(json.RootElement.TryGetProperty("birthDate", out _));
     }
 
     [Fact]
     public async Task Care_team_search_returns_the_marked_DHG_contact_fields()
     {
         using var client = factory.CreateClient();
-        var context = await IssueContextAsync(client);
-        using var request = Authorized(
-            HttpMethod.Get,
-            $"/fhir/CareTeam?patient={context.PatientId}",
-            context.Token);
+        using var request = Search("CareTeam");
 
         using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
         var json = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
@@ -147,11 +123,7 @@ public sealed class FhirApiTests(FhirFacadeFactory factory) : IClassFixture<Fhir
     public async Task Unknown_code_returns_empty_search_bundle()
     {
         using var client = factory.CreateClient();
-        var context = await IssueContextAsync(client);
-        using var request = Authorized(
-            HttpMethod.Get,
-            $"/fhir/Observation?patient={context.PatientId}&code=urn%3Atest%7Cunknown",
-            context.Token);
+        using var request = Search("Observation", ("code", "urn:test|unknown"));
 
         using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(
@@ -166,11 +138,7 @@ public sealed class FhirApiTests(FhirFacadeFactory factory) : IClassFixture<Fhir
     public async Task Observation_search_filters_category_and_date_without_profile_claims()
     {
         using var client = factory.CreateClient();
-        var context = await IssueContextAsync(client);
-        using var request = Authorized(
-            HttpMethod.Get,
-            $"/fhir/Observation?patient={context.PatientId}&category=vital-signs&date=ge2026-01-18",
-            context.Token);
+        using var request = Search("Observation", ("category", "vital-signs"), ("date", "ge2026-01-18"));
 
         using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(
@@ -187,11 +155,7 @@ public sealed class FhirApiTests(FhirFacadeFactory factory) : IClassFixture<Fhir
     public async Task Observation_search_rejects_an_invalid_date_filter()
     {
         using var client = factory.CreateClient();
-        var context = await IssueContextAsync(client);
-        using var request = Authorized(
-            HttpMethod.Get,
-            $"/fhir/Observation?patient={context.PatientId}&date=2026-99-99",
-            context.Token);
+        using var request = Search("Observation", ("date", "2026-99-99"));
 
         using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
@@ -226,45 +190,13 @@ public sealed class FhirApiTests(FhirFacadeFactory factory) : IClassFixture<Fhir
     }
 
     [Fact]
-    public async Task Patient_context_cannot_be_replayed_for_another_logical_patient()
-    {
-        using var client = factory.CreateClient();
-        var context = await IssueContextAsync(client);
-        using var request = Authorized(HttpMethod.Get, "/fhir/Patient/another-patient", context.Token);
-
-        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
-        var json = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        Assert.Contains("\"resourceType\":\"OperationOutcome\"", json);
-    }
-
-    [Fact]
-    public async Task Patient_context_cannot_be_replayed_by_another_authenticated_subject()
-    {
-        using var client = factory.CreateClient();
-        var context = await IssueContextAsync(client);
-        using var request = Authorized(
-            HttpMethod.Get,
-            $"/fhir/Patient/{context.PatientId}",
-            context.Token,
-            subject: "another-user");
-
-        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
-        var json = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.Contains("\"resourceType\":\"OperationOutcome\"", json);
-    }
-
-    [Fact]
     public async Task Patient_endpoint_rejects_a_missing_access_token()
     {
         using var client = factory.CreateClient();
 
-        using var response = await client.GetAsync(
-            "/fhir/Patient/patient-1",
-            TestContext.Current.CancellationToken);
+        using var request = Search("Patient");
+        request.Headers.Authorization = null;
+        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal("application/fhir+json", response.Content.Headers.ContentType?.MediaType);
@@ -274,7 +206,9 @@ public sealed class FhirApiTests(FhirFacadeFactory factory) : IClassFixture<Fhir
     public async Task Patient_endpoint_rejects_a_token_without_the_required_scope()
     {
         using var client = factory.CreateClient();
-        using var request = Authorized(HttpMethod.Get, "/fhir/Patient/patient-1", scope: "other.scope");
+        using var request = Search("Patient");
+        request.Headers.Remove("X-Test-Scope");
+        request.Headers.Add("X-Test-Scope", "other.scope");
 
         using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
@@ -282,28 +216,26 @@ public sealed class FhirApiTests(FhirFacadeFactory factory) : IClassFixture<Fhir
         Assert.Equal("application/fhir+json", response.Content.Headers.ContentType?.MediaType);
     }
 
-    private static async Task<(string PatientId, string Token)> IssueContextAsync(HttpClient client)
+    internal static HttpRequestMessage Search(string resource, params (string Key, string Value)[] parameters)
     {
-        using var request = Authorized(HttpMethod.Post, "/test/patient-context/synthetic-1");
-        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
-        response.EnsureSuccessStatusCode();
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(
-            TestContext.Current.CancellationToken));
-        return (
-            json.RootElement.GetProperty("patientId").GetString()!,
-            json.RootElement.GetProperty("patientContext").GetString()!);
+        var request = Authorized(HttpMethod.Post, $"/fhir/{resource}/_search");
+        var fields = new List<KeyValuePair<string, string>>
+        {
+            new(resource == "Patient" ? "identifier" : "patient.identifier", "01019012345")
+        };
+        fields.AddRange(parameters.Select(parameter => new KeyValuePair<string, string>(parameter.Key, parameter.Value)));
+        request.Content = new FormUrlEncodedContent(fields);
+        return request;
     }
 
     private static HttpRequestMessage Authorized(
         HttpMethod method,
         string path,
-        string? patientContext = null,
         string subject = "integration-user",
         string scope = "nhn:population-data-facade/read")
     {
         var request = new HttpRequestMessage(method, path);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "integration-subject-token");
-        if (patientContext is not null) request.Headers.TryAddWithoutValidation("X-Patient-Context", patientContext);
         request.Headers.TryAddWithoutValidation("X-Test-Subject", subject);
         request.Headers.TryAddWithoutValidation("X-Test-Scope", scope);
         return request;

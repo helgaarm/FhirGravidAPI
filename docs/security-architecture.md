@@ -31,7 +31,7 @@ flowchart LR
     Api -->|"Redigerte signaler med lav kardinalitet"| Telemetry
 ```
 
-FHIR-laget mottar ikke DHG JSON-stier og bruker ingen alternativ datakilde. Fødselsnummer mottas bare i pasientkonteksten eller i POST `_search`-kroppen og sendes videre i DHGs påkrevde header. Fødselsnummer brukes ikke som FHIR-identifikator og returneres ikke i svar.
+FHIR-laget mottar ikke DHG JSON-stier og bruker ingen alternativ datakilde. Fødselsnummer mottas bare i POST `_search`-kroppen og sendes videre i DHGs påkrevde header. Fødselsnummer brukes ikke som FHIR-identifikator og returneres ikke i svar.
 
 Morens `Patient` kan likevel inneholde navn og adresse fra DHG. FHIR-svar skal behandles som kliniske data selv om ressurs-ID-en er pseudonym.
 
@@ -51,10 +51,9 @@ JWT-, DPoP-, gjenbruks- og gatewayhemmelighetsvalidering av konsumentkall gjelde
 - OAuth-tilgangsomfang fra `HelseId:FacadeScope`, som standard `nhn:population-data-facade/read`. `population.read` er det interne policynavnet.
 - Separate nøkler for klientpåstand og DPoP i ordinær tokenutveksling. TEST-tokenverktøyet erstatter disse i de eksplisitte testmodusene.
 
-## Felles kontroller og modusavhengig pasientkontekst
+## Felles kontroller og pasientidentitet
 
 - Fjerning av klientstyrte proxyheadere og interne gatewayheadere før videresending.
-- Kortlivet pasientkontekst med ASP.NET Data Protection: HelseID-subjekt i autentisert modus, konfigurert fast testsubjekt lokalt og fast `hosted-dhg-test`-subjekt i anonym hosting.
 - POST `_search` med fødselsnummer i forespørselskroppen og pseudonym `Patient.id` utenfor lokal aliasmodus. Kallene krever HelseID bare i autentisert modus.
 - Kontroll av samtykke, personstatus, aktivt helsekort, post-ID og statusen `ACTIVE` før mapping.
 - Oppstartsvalidering som avviser blanding av test- og produksjonsendepunkter.
@@ -64,6 +63,7 @@ JWT-, DPoP-, gjenbruks- og gatewayhemmelighetsvalidering av konsumentkall gjelde
 - `OperationOutcome` uten rå feilsvar fra HelseID eller DHG.
 - Swagger og OpenAPI er deaktivert som standard i produksjon og krever HelseID når de aktiveres.
 
-Repositoriet implementerer ikke en produksjonsutsteder for `X-Patient-Context`. Derfor er den komplette produksjonsflyten for de kontekstbaserte GET-operasjonene ikke tilgjengelig. POST `_search` er en separat implementert flyt.
 
 Se [sikkerhet](security.md) og [oppsett av HelseID](helseid-setup.md).
+
+Kliniske GET-operasjoner, `X-Patient-Context` og aliasendepunktet er fjernet. `GET /fhir/metadata` beholdes. POST-søk kan inkludere refererte ressurser fra samme DHG-øyeblikksbilde; ingen ny mellomlagring eller endring av autentisert tilgang er innført. Se [POST og relasjoner](post-search-includes.md).

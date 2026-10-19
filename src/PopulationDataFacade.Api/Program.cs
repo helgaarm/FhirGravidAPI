@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
@@ -64,7 +63,6 @@ if (localDevelopmentTestMode)
 
 builder.Services.AddPopulationDataFacadeInfrastructure(builder.Configuration);
 builder.Services.AddSingleton<IFhirPopulationMapper, FhirPopulationMapper>();
-builder.Services.AddDataProtection().SetApplicationName("PopulationDataFacade");
 var forwardedHeadersEnabled = builder.Configuration.GetValue<bool>("ReverseProxy:ForwardedHeadersEnabled");
 if (forwardedHeadersEnabled)
 {
@@ -78,12 +76,7 @@ if (forwardedHeadersEnabled)
 }
 builder.Services.AddOptions<PatientContextOptions>()
     .Bind(builder.Configuration.GetSection(PatientContextOptions.SectionName))
-    .Validate(options => options.Lifetime is { Ticks: > 0 } && options.Lifetime <= TimeSpan.FromHours(1),
-        "PatientContext:Lifetime must be between zero and one hour.")
-    .Validate(options => !string.IsNullOrWhiteSpace(options.HeaderName) &&
-                         options.HeaderName.All(character => char.IsAsciiLetterOrDigit(character) || character == '-'),
-        "PatientContext:HeaderName must be a non-empty HTTP header token containing letters, digits, or hyphens.")
-        .Validate(options => options.TestAliases.All(alias =>
+    .Validate(options => options.TestAliases.All(alias =>
             !string.IsNullOrWhiteSpace(alias.Key) &&
             PatientContextOptions.IsLogicalIdFormat(alias.Value.LogicalId) &&
             !string.IsNullOrWhiteSpace(alias.Value.NationalIdentityNumber) &&
@@ -104,7 +97,6 @@ builder.Services.AddOptions<PatientContextOptions>()
     .Validate(options => !productionSecurityBoundary || options.TestAliases.Count == 0,
         "PatientContext:TestAliases must be empty when the host or DHG environment is Production.")
     .ValidateOnStart();
-builder.Services.AddSingleton<IPatientContextTokenService, PatientContextTokenService>();
 builder.Services.AddSingleton<IPatientIdPseudonymizer, PatientIdPseudonymizer>();
 builder.Services.AddScoped<PatientRequestContextFactory>();
 
@@ -210,10 +202,14 @@ builder.Services.AddSingleton<
     FhirAuthorizationMiddlewareResultHandler>();
 
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options => options.AddOperationTransformer((operation, context, _) =>
+{
+    FhirSearchOperationFilter.Apply(operation, context.Description.RelativePath, context.Description.HttpMethod);
+    return Task.CompletedTask;
+}));
 builder.Services.AddSwaggerGen(options =>
 {
-    options.OperationFilter<PatientContextHeaderOperationFilter>();
+    options.OperationFilter<FhirSearchOperationFilter>();
     if (anonymousTestHosting)
         options.SwaggerDoc("v1", new Microsoft.OpenApi.Models.OpenApiInfo
         {
@@ -222,7 +218,7 @@ builder.Services.AddSwaggerGen(options =>
             Description = "No sign-in or credentials are required for this test environment. " +
                 "Start with GET /fhir/metadata and Try it out. " +
                 "Use POST _search with an approved synthetic DHG Test patient identifier for patient data. " +
-                "GET patient operations require a patient context."
+                "Use Observation _include to return the mother, referenced fetuses and encounters in the search bundle."
         });
 });
 builder.Services.AddHealthChecks();
@@ -361,30 +357,6 @@ if (swaggerEnabled)
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready");
 app.MapPopulationFhirApi(requireAuthorization: !developmentTestMode.Enabled && !anonymousTestHosting);
-
-var patientContextEndpoint = app.MapPost("/test/patient-context/{alias}", (
-        string alias,
-        HttpContext httpContext,
-        IPatientContextTokenService tokens,
-        Microsoft.Extensions.Options.IOptions<PatientContextOptions> options) =>
-    {
-        if (productionSecurityBoundary) return Results.NotFound();
-        var subject = developmentTestMode.Enabled
-            ? developmentTestMode.Subject
-            : anonymousTestHosting
-                ? HelseIdTestTokenOptions.AnonymousHostedSubject
-                : httpContext.User.FindFirst("sub")?.Value;
-        if (string.IsNullOrWhiteSpace(subject)) return Results.Unauthorized();
-        var token = tokens.Issue(alias, subject);
-        var patient = options.Value.TestAliases[alias];
-        return Results.Json(new { patientId = patient.LogicalId, patientContext = token });
-    })
-    .WithTags("Test support")
-    .WithDescription(
-        "Slår opp et konfigurert alias for en syntetisk testpasient i DHG Test og returnerer en logisk FHIR-pasient-ID og en kortlivet, beskyttet pasientkontekst. Pasient-ID-en er ikke et fødselsnummer. Endepunktet er deaktivert i produksjon.");
-
-if (!developmentTestMode.Enabled && !anonymousTestHosting)
-    patientContextEndpoint.RequireAuthorization("population.read");
 
 app.Run();
 

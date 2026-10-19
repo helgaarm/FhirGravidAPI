@@ -50,7 +50,7 @@ Fasaden implementerer ikke `Questionnaire`, `QuestionnaireResponse`, `$populate`
     <tr><td><code>auth-gateway</code></td><td>Videresender til privat API; validerer HelseID, DPoP, tilgangsomfang og gjenbruk av bevis i autentisert modus</td></tr>
     <tr><td>Core</td><td>Kildeuavhengige kliniske verdityper, koder og FHIR-mapping</td></tr>
     <tr><td>Infrastructure</td><td>DHG-kontrakt, valg av aktivt helsekort, HelseID, DPoP, HTTP-feilhåndtering og kildemapping</td></tr>
-    <tr><td>Api</td><td>Modusavhengig autorisasjon og JWT-/gatewayvalidering, pasientkontekst, FHIR-endepunkter og feilformat</td></tr>
+    <tr><td>Api</td><td>Modusavhengig autorisasjon og JWT-/gatewayvalidering, pasientidentitet, FHIR-endepunkter og feilformat</td></tr>
     <tr><td>Tests</td><td>Transportkontrakt, mappingregler og HTTP-kontrakt</td></tr>
   </tbody>
 </table>
