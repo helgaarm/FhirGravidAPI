@@ -2,7 +2,7 @@
 
 [Verify-workflowen](../.github/workflows/verify.yml) er fasiten for sjekkene som kjøres ved push til `main` og pull requests. Kjør kommandoene fra repositoryroten og stopp ved feil. Eksemplene bruker PowerShell; Go-kommandoene kjøres i `auth-gateway`.
 
-Du trenger kompatibel .NET SDK fra [global.json](../global.json), Go (CI bruker 1.27.0), Node.js med innebygd testkjører, PowerShell og Docker. Go race-testen trenger CGO og en støttet C-kompilator. Pakke-, verktøy- og sårbarhetskontroller trenger nettverkstilgang. Testene bruker syntetiske testdobler og eksempler; de verifiserer ikke live DHG-tilgang.
+Du trenger kompatibel .NET SDK fra [global.json](../global.json), Go (CI bruker 1.27.4), Node.js med innebygd testkjører, PowerShell og Docker. Go race-testen trenger CGO og en støttet C-kompilator. Pakke-, verktøy- og sårbarhetskontroller trenger nettverkstilgang. Testene bruker syntetiske testdobler og eksempler; de verifiserer ikke live DHG-tilgang.
 
 ## Restore, bygg og tester
 
