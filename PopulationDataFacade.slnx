@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/PopulationDataFacade.Api/PopulationDataFacade.Api.csproj" />
+    <Project Path="src/PopulationDataFacade.CitizenApi/PopulationDataFacade.CitizenApi.csproj" />
     <Project Path="src/PopulationDataFacade.Core/PopulationDataFacade.Core.csproj" />
     <Project Path="src/PopulationDataFacade.Infrastructure/PopulationDataFacade.Infrastructure.csproj" />
   </Folder>

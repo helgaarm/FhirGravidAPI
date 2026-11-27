@@ -9,6 +9,7 @@ public sealed class DhgOptions
     public const string SectionName = "Dhg";
     public string Environment { get; set; } = "Test";
     public Uri BaseUrl { get; set; } = new("https://maternity-record.hit.test.nhn.no/api/maternity-record/v1/");
+    public string StatusPath { get; set; } = "status";
     public string SourceSystem { get; set; } = "PopulationDataFacade/1.0";
     public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(20);
     public TimeSpan ConnectTimeout { get; set; } = TimeSpan.FromSeconds(5);
@@ -58,13 +59,17 @@ public sealed class HelseIdTestTokenOptions
     public string TreatmentFacilityName { get; set; } = string.Empty;
 }
 
-public sealed class DhgOptionsValidator(IOptions<HelseIdOptions> helseIdOptions) : IValidateOptions<DhgOptions>
+public sealed class DhgOptionsValidator(
+    IOptions<HelseIdOptions> helseIdOptions,
+    IOptions<FacadeAuthenticationOptions>? authenticationOptions = null) : IValidateOptions<DhgOptions>
 {
     public ValidateOptionsResult Validate(string? name, DhgOptions options)
     {
         var failures = new List<string>();
         if (!options.BaseUrl.IsAbsoluteUri || options.BaseUrl.Scheme != Uri.UriSchemeHttps)
             failures.Add("Dhg:BaseUrl must be an absolute HTTPS URL.");
+        if (options.StatusPath is not ("status" or "status/"))
+            failures.Add("Dhg:StatusPath must be status or status/.");
         if (options.SourceSystem.Length is < 3 or > 512)
             failures.Add("Dhg:SourceSystem must contain 3-512 characters.");
         if (options.RequestTimeout <= TimeSpan.Zero || options.ConnectTimeout <= TimeSpan.Zero)
@@ -77,14 +82,16 @@ public sealed class DhgOptionsValidator(IOptions<HelseIdOptions> helseIdOptions)
         if (!supportedEnvironment)
             failures.Add("Dhg:Environment must be Test or Production.");
 
-        var authority = helseIdOptions.Value.Authority.Host;
+        var authority = authenticationOptions?.Value.Mode is FacadeAuthenticationMode.HelsenorgeStsLocal or FacadeAuthenticationMode.HelsenorgeSts
+            ? null
+            : helseIdOptions.Value.Authority.Host;
         if (options.Environment.Equals("Test", StringComparison.OrdinalIgnoreCase) &&
             (!options.BaseUrl.Host.EndsWith(".test.nhn.no", StringComparison.OrdinalIgnoreCase) ||
-             !authority.EndsWith(".test.nhn.no", StringComparison.OrdinalIgnoreCase)))
+             (authority is not null && !authority.EndsWith(".test.nhn.no", StringComparison.OrdinalIgnoreCase))))
             failures.Add("DHG Test must be paired with HelseID Test.");
         if (options.Environment.Equals("Production", StringComparison.OrdinalIgnoreCase) &&
             (options.BaseUrl.Host.Contains(".test.", StringComparison.OrdinalIgnoreCase) ||
-             authority.Contains(".test.", StringComparison.OrdinalIgnoreCase)))
+             (authority is not null && authority.Contains(".test.", StringComparison.OrdinalIgnoreCase))))
             failures.Add("Production must not be paired with a Test endpoint.");
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);

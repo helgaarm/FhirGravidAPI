@@ -862,6 +862,13 @@
           "Swashbuckle.AspNetCore": "[9.0.6, )"
         }
       },
+      "populationdatafacade.citizenapi": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.IdentityModel.Protocols.OpenIdConnect": "[8.19.2, )",
+          "PopulationDataFacade.Api": "[1.0.0, )"
+        }
+      },
       "populationdatafacade.core": {
         "type": "Project",
         "dependencies": {

@@ -4,7 +4,19 @@ public sealed record PatientRequestContext(
     string LogicalId,
     string NationalIdentityNumber,
     string SubjectToken,
-    string CorrelationId);
+    string CorrelationId,
+    CitizenIdentity? Citizen = null)
+{
+    public override string ToString() => "PatientRequestContext { [redacted] }";
+}
+
+public sealed record CitizenIdentity(
+    string ActorNationalIdentityNumber,
+    string RepresentationType,
+    string? RepresentationDetail)
+{
+    public override string ToString() => "CitizenIdentity { [redacted] }";
+}
 
 public sealed record PopulationSnapshot(
     PopulationPatient Patient,

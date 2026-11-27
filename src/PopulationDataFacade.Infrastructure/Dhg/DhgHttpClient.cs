@@ -21,7 +21,7 @@ public sealed class DhgHttpClient(
     private static readonly Counter<long> Errors = Meter.CreateCounter<long>("dhg.request.errors");
 
     public Task<DhgStatusResponse> GetStatusAsync(PatientRequestContext context, CancellationToken cancellationToken) =>
-        GetAsync<DhgStatusResponse>("status", context, cancellationToken);
+        GetAsync<DhgStatusResponse>(options.Value.StatusPath, context, cancellationToken);
 
     public Task<DhgMaternityRecord> GetRecordAsync(string recordId, PatientRequestContext context, CancellationToken cancellationToken)
     {
@@ -76,7 +76,8 @@ public sealed class DhgHttpClient(
             {
                 Duration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
                 activity?.SetTag("http.response.status_code", (int)response.StatusCode);
-                if (response.StatusCode == HttpStatusCode.Unauthorized && !resourceNonceRetried &&
+                if (request.Headers.Authorization?.Scheme == "DPoP" &&
+                    response.StatusCode == HttpStatusCode.Unauthorized && !resourceNonceRetried &&
                     response.Headers.TryGetValues("DPoP-Nonce", out var nonceValues))
                 {
                     dPoPNonce = nonceValues.SingleOrDefault();
@@ -117,14 +118,17 @@ public sealed class DhgHttpClient(
     {
         var authorization = await authorizationProvider.AuthorizeAsync(context.SubjectToken, HttpMethod.Get, destination, dPoPNonce, cancellationToken);
         var request = new HttpRequestMessage(HttpMethod.Get, destination);
-        request.Headers.Authorization = new AuthenticationHeaderValue("DPoP", authorization.AccessToken);
-        request.Headers.TryAddWithoutValidation("DPoP", authorization.DPoPProof);
-        request.Headers.TryAddWithoutValidation("nhn-source-system", options.Value.SourceSystem);
-        request.Headers.TryAddWithoutValidation("nhn-patient-nin", context.NationalIdentityNumber);
+        request.Headers.Authorization = new AuthenticationHeaderValue(authorization.Scheme.ToString(), authorization.AccessToken);
+        if (authorization.Scheme == DhgAuthorizationScheme.DPoP)
+        {
+            request.Headers.TryAddWithoutValidation("DPoP", authorization.DPoPProof);
+            request.Headers.TryAddWithoutValidation("nhn-source-system", options.Value.SourceSystem);
+            request.Headers.TryAddWithoutValidation("nhn-patient-nin", context.NationalIdentityNumber);
+        }
         request.Headers.TryAddWithoutValidation("nhn-event-id", context.CorrelationId);
-        if (!string.IsNullOrWhiteSpace(authorization.UserRoleHeader))
+        if (authorization.Scheme == DhgAuthorizationScheme.DPoP && !string.IsNullOrWhiteSpace(authorization.UserRoleHeader))
             request.Headers.TryAddWithoutValidation("nhn-user-role", authorization.UserRoleHeader);
-        if (!string.IsNullOrWhiteSpace(authorization.TreatmentFacilityNameHeader))
+        if (authorization.Scheme == DhgAuthorizationScheme.DPoP && !string.IsNullOrWhiteSpace(authorization.TreatmentFacilityNameHeader))
             request.Headers.TryAddWithoutValidation(
                 "nhn-treatment-facility-name",
                 authorization.TreatmentFacilityNameHeader);

@@ -109,7 +109,9 @@ public sealed class PatientRequestContextFactory(
     IOptions<PatientContextOptions> options,
     IOptions<DevelopmentTestModeOptions> developmentTestMode,
     IOptions<HelseIdTestTokenOptions> testTokenOptions,
-    IHostEnvironment hostEnvironment)
+    IHostEnvironment hostEnvironment,
+    IOptions<FacadeAuthenticationOptions> authenticationOptions,
+    StsLocalOptions stsLocalOptions)
 {
     public PatientRequestContext CreateForNinSearch(
         HttpContext httpContext,
@@ -119,6 +121,18 @@ public sealed class PatientRequestContextFactory(
             throw new PopulationDataException(
                 PopulationErrorKind.InvalidPatientContext,
                 "The patient identifier must contain exactly 11 digits.");
+
+        if (authenticationOptions.Value.Mode is FacadeAuthenticationMode.HelsenorgeStsLocal or FacadeAuthenticationMode.HelsenorgeSts)
+        {
+            if (!StsCitizenAuthorization.IsAllowed(httpContext.User, stsLocalOptions) ||
+                !StsCitizenAuthorization.TryReadIdentity(httpContext.User, out var authorizedPatient, out var citizen) ||
+                !string.Equals(nationalIdentityNumber, authorizedPatient, StringComparison.Ordinal))
+                throw new PopulationDataException(PopulationErrorKind.Forbidden,
+                    "The token does not authorize this patient search.");
+            return new PatientRequestContext(
+                patientIdPseudonymizer.CreateLogicalId(authorizedPatient), authorizedPatient,
+                ReadSubjectToken(httpContext), httpContext.TraceIdentifier, citizen);
+        }
 
         if (developmentTestMode.Value.Enabled)
             return CreateForConfiguredTestNin(httpContext, nationalIdentityNumber);

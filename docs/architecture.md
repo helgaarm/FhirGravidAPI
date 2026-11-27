@@ -32,7 +32,9 @@ I autentisert modus validerer gatewayen HelseID-token, DPoP-bevis og påkrevd ti
 
 I lokal `DevelopmentTestMode` er API-ets Swagger- og FHIR-ruter anonyme. Modusen godtas bare i `Development` mot DHG Test og med en loopback-lytter. Utgående DHG-kall bruker fortsatt HelseID og DPoP.
 
-Azure Test bruker `HelseIdTestToken:AllowAnonymousHosting=true` i `Staging` og gatewaymodus `anonymous-test`. Swagger og FHIR krever ingen konsumentinnlogging. Gatewayen fjerner innkommende `Authorization` og `DPoP`. Utgående DHG-kall bruker TEST-tokenverktøyet med konfigurert syntetisk helsepersonellidentitet, uten delegering av konsumentens identitet. Innkommende STS er utsatt. Se [Azure-oppsettet](azure-test-deployment.md).
+Azure Test bruker `HelseIdTestToken:AllowAnonymousHosting=true` i `Staging` og gatewaymodus `anonymous-test`. Swagger og FHIR krever ingen konsumentinnlogging. Gatewayen fjerner innkommende `Authorization` og `DPoP`. Utgående DHG-kall bruker TEST-tokenverktøyet med konfigurert syntetisk helsepersonellidentitet, uten delegering av konsumentens identitet. Denne instansen bruker ikke innkommende STS. Se [Azure-oppsettet](azure-test-deployment.md).
+
+Innbyggerkontekst utvikles i en separat `PopulationDataFacade.CitizenApi`-vert med egen konfigurasjon og port. Den gjenbruker FHIR/DHG-mapping, validerer Helsenorge Bearer-JWT og har betinget videresending til DHG. Reell tilgang avhenger av avtalt felles audience og innbyggerstøtte for status-/journalflyten. Se [STS-innbyggerintegrasjon](helsenorge-sts-citizen.md).
 
 Det separate `AllowAuthenticatedHosting`-oppsettet beholder innkommende HelseID/DPoP, men bruker samme TEST-tokenverktøy for utgående DHG-kall. De to hostede testmodusene krever DHG Test og kan ikke kombineres med hverandre eller med lokal `DevelopmentTestMode`.
 

@@ -10,6 +10,22 @@
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"
       }
+    },
+    "sts-local": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": false,
+      "applicationUrl": "http://127.0.0.1:5284",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "FacadeAuthentication__Mode": "HelsenorgeStsLocal",
+        "DevelopmentTestMode__Enabled": "false",
+        "HelseIdTestToken__Enabled": "false",
+        "HelseIdTestToken__AllowAnonymousHosting": "false",
+        "HelseIdTestToken__AllowAuthenticatedHosting": "false",
+        "Swagger__PublicTestDocumentation": "false",
+        "ReverseProxy__ForwardedHeadersEnabled": "false"
+      }
     }
   }
 }

@@ -6,6 +6,7 @@ En skrivebeskyttet .NET 9-fasade som henter det aktive digitale helsekortet fra 
 
 - `auth-gateway` videresender til det private API-et. I autentisert modus valideres HelseID-tilgangstoken, DPoP-bevis, tilgangsomfang og gjenbruk av bevis.
 - `PopulationDataFacade.Api` håndterer tilgangsmodus, pasientidentitet og FHIR JSON. JWT-et og gatewayens interne hemmelighet valideres i autentisert modus.
+- `PopulationDataFacade.CitizenApi` er en separat innbyggervert for Helsenorge STS Test, med egen port og eget konfigurasjons-/hemmelighetsoppsett. Se [innbygger-API](docs/helsenorge-sts-citizen.md).
 - `PopulationDataFacade.Core` inneholder kildeuavhengige modeller og FHIR-mapping.
 - `PopulationDataFacade.Infrastructure` inneholder DHG-kontrakter, HelseID-tokenutveksling, DPoP, HTTP-klient og DHG-mapping.
 - `tests` inneholder kontraktstester, mappingtester og HTTP-integrasjonstester.
@@ -45,6 +46,10 @@ Dette gjelder utvikling og serveroppsett. Konsumenter av den publiserte anonyme 
 De faktiske testendepunktene og DHG-kravene er dokumentert av NHN i [DHG miljøer](https://utviklerportal.nhn.no/informasjonstjenester/digitalt-helsekort-for-gravide/digitalt-helsekort-for-gravide-api/hit-maternity-record-api/docs/environmentsmd), [DHG autorisasjon](https://utviklerportal.nhn.no/informasjonstjenester/digitalt-helsekort-for-gravide/digitalt-helsekort-for-gravide-api/hit-maternity-record-api/docs/authorizationmd) og [HelseID token exchange](https://utviklerportal.nhn.no/informasjonstjenester/helseid/bruksmoenstre-og-eksempelkode/bruk-av-helseid/docs/teknisk-referanse/token_exchange_enmd).
 
 ## Konfigurasjon
+
+Videre STS-utvikling ligger i den separate verten `PopulationDataFacade.CitizenApi` på port 5384. Den validerer eksterne innbyggertoken, håndterer JWKS-nøkkelrotasjon og videresender samme Bearer-token til DHG, med én konfigurert audience for begge ledd. Status-/journalflyten følger HN-Gravid-eksemplet. Profilene `citizen` og `citizen-helsenett` velger Internet eller Helsenettet; audience og egen HMAC-nøkkel må settes før oppstart. Helsenorge henter det eksterne tokenet før kallet til fasaden. Se [oppsett, kildegrunnlag og tester](docs/helsenorge-sts-citizen.md). Eksisterende API, HelseID-gateway og Azure-oppsett beholder sine startkommandoer og standardmoduser.
+
+Det tidligere [lokale STS-eksperimentet](docs/sts-local-experiment.md) på port 5284 er fortsatt tilgjengelig som en isolert test av innkommende autorisasjon.
 
 Ikke legg private nøkler eller fødselsnummer i `appsettings.json`. Bruk miljøvariabler, user-secrets eller et godkjent hemmelighetslager.
 

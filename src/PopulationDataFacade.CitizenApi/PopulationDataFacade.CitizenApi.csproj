@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <UserSecretsId>PopulationDataFacade.CitizenApi-12bcf220-1443-49e3-9045-fce3c9fc9a7f</UserSecretsId>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../PopulationDataFacade.Api/PopulationDataFacade.Api.csproj" />
+    <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" />
+  </ItemGroup>
+  <!-- Reuse endpoint/mapping code, but publish only this host's configuration. -->
+  <Target Name="ExcludeReferencedHostSettings" AfterTargets="ComputeFilesToPublish">
+    <PropertyGroup>
+      <_ReferencedHostSettings>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '../PopulationDataFacade.Api/appsettings.json'))</_ReferencedHostSettings>
+      <_ReferencedHostDevelopmentSettings>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '../PopulationDataFacade.Api/appsettings.Development.json'))</_ReferencedHostDevelopmentSettings>
+    </PropertyGroup>
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="'%(ResolvedFileToPublish.FullPath)' == '$(_ReferencedHostSettings)'" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="'%(ResolvedFileToPublish.FullPath)' == '$(_ReferencedHostDevelopmentSettings)'" />
+    </ItemGroup>
+  </Target>
+</Project>

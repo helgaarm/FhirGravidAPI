@@ -119,4 +119,4 @@ Se [API-kontrakt og OpenAPI-begrensninger](api-contract.md) for gjeldende spesif
 
 ## Implementert avgrensning
 
-FHIR-grensesnittet er begrenset til POST-søk og GET metadata. Ingen identitetskobling eller kliniske data mellomlagres for senere GET-kall. STS i innbyggerkontekst er en separat fremtidig flyt.
+FHIR-grensesnittet er begrenset til POST-søk og GET metadata. Ingen identitetskobling eller kliniske data mellomlagres for senere GET-kall. [STS i innbyggerkontekst](helsenorge-sts-citizen.md) har en separat vert og binder alltid søkepasienten til tokenets `sub`; aktøridentiteten beholdes separat.

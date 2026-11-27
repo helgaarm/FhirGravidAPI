@@ -1,0 +1,23 @@
+{
+  "$schema": "http://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "citizen": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": false,
+      "applicationUrl": "http://127.0.0.1:5384",
+      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development" }
+    },
+    "citizen-helsenett": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": false,
+      "applicationUrl": "http://127.0.0.1:5384",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Dhg__BaseUrl": "https://hn.maternity-record.hit.test.nhn.no/api/maternity-record/v1/",
+        "HelsenorgeSts__JwksUri": "https://eksternapi-helsenett.hn2.test.nhn.no/sts/oidcprov/v3/jwk"
+      }
+    }
+  }
+}

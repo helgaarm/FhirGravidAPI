@@ -25,6 +25,22 @@ var testTokenOptions = builder.Configuration.GetSection(HelseIdTestTokenOptions.
     .Get<HelseIdTestTokenOptions>() ?? new HelseIdTestTokenOptions();
 var authenticatedTestHosting = testTokenOptions.AllowAuthenticatedHosting;
 var anonymousTestHosting = testTokenOptions.AllowAnonymousHosting;
+var facadeAuthentication = builder.Configuration.GetSection(FacadeAuthenticationOptions.SectionName)
+    .Get<FacadeAuthenticationOptions>() ?? new FacadeAuthenticationOptions();
+if (!Enum.IsDefined(facadeAuthentication.Mode))
+    throw new InvalidOperationException("FacadeAuthentication:Mode is unsupported.");
+if (facadeAuthentication.Mode == FacadeAuthenticationMode.HelsenorgeSts)
+    throw new InvalidOperationException("Use the separate PopulationDataFacade.CitizenApi host for HelsenorgeSts.");
+var stsLocal = facadeAuthentication.Mode == FacadeAuthenticationMode.HelsenorgeStsLocal;
+var stsLocalOptions = builder.Configuration.GetSection(StsLocalOptions.SectionName)
+    .Get<StsLocalOptions>() ?? new StsLocalOptions();
+if (stsLocal && (!builder.Environment.IsDevelopment() ||
+                 !dhg.Environment.Equals("Test", StringComparison.OrdinalIgnoreCase) ||
+                 developmentTestMode.Enabled || testTokenOptions.Enabled ||
+                 authenticatedTestHosting || anonymousTestHosting ||
+                 builder.Configuration.GetValue<bool>("ReverseProxy:ForwardedHeadersEnabled")))
+    throw new InvalidOperationException(
+        "HelsenorgeStsLocal requires a Development host, DHG Test, disabled DevelopmentTestMode/HelseIdTestToken hosting flags, and no forwarded headers.");
 if (anonymousTestHosting &&
     (!testTokenOptions.Enabled || !builder.Environment.IsStaging() || developmentTestMode.Enabled ||
      authenticatedTestHosting || !dhg.Environment.Equals("Test", StringComparison.OrdinalIgnoreCase)))
@@ -47,18 +63,19 @@ if (developmentTestMode.Enabled &&
     (!localDevelopmentTestMode || !dhg.Environment.Equals("Test", StringComparison.OrdinalIgnoreCase)))
     throw new InvalidOperationException(
         "DevelopmentTestMode requires Dhg:Environment=Test and a Development host.");
-if (localDevelopmentTestMode)
+if (localDevelopmentTestMode || stsLocal)
 {
     var configuredListenerUrls = (builder.Configuration["urls"] ?? string.Empty)
         .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
         .Concat(builder.Configuration.GetSection("Kestrel:Endpoints").GetChildren()
             .Select(endpoint => endpoint["Url"])
-            .Where(url => !string.IsNullOrWhiteSpace(url))!);
+            .Where(url => !string.IsNullOrWhiteSpace(url))!).ToArray();
     if (!string.IsNullOrWhiteSpace(builder.Configuration["HTTP_PORTS"]) ||
         !string.IsNullOrWhiteSpace(builder.Configuration["HTTPS_PORTS"]) ||
-        configuredListenerUrls.Any(url => !Program.IsLoopbackListener(url!)))
+        configuredListenerUrls.Any(url => !Program.IsLoopbackListener(url!)) ||
+        (stsLocal && configuredListenerUrls.Length == 0))
         throw new InvalidOperationException(
-            "DevelopmentTestMode requires loopback-only listener URLs and does not allow HTTP_PORTS/HTTPS_PORTS wildcard bindings.");
+            "Local authentication experiments and DevelopmentTestMode require explicit loopback-only listener URLs and do not allow HTTP_PORTS/HTTPS_PORTS wildcard bindings.");
 }
 
 builder.Services.AddPopulationDataFacadeInfrastructure(builder.Configuration);
@@ -99,17 +116,22 @@ builder.Services.AddOptions<PatientContextOptions>()
     .ValidateOnStart();
 builder.Services.AddSingleton<IPatientIdPseudonymizer, PatientIdPseudonymizer>();
 builder.Services.AddScoped<PatientRequestContextFactory>();
+builder.Services.AddSingleton(stsLocalOptions);
 
 var helseId = builder.Configuration.GetSection(HelseIdOptions.SectionName).Get<HelseIdOptions>() ?? new HelseIdOptions();
 const string authenticationScheme = "HelseId";
 const string authGatewaySecretHeader = "X-Auth-Gateway-Secret";
 var authGatewaySharedSecret = builder.Configuration["AuthGateway:SharedSecret"] ?? string.Empty;
 var authGatewaySharedSecretBytes = Encoding.UTF8.GetBytes(authGatewaySharedSecret);
-if (!developmentTestMode.Enabled && authGatewaySharedSecretBytes.Length < 32)
+if (!developmentTestMode.Enabled && !stsLocal && authGatewaySharedSecretBytes.Length < 32)
     throw new InvalidOperationException("AuthGateway:SharedSecret must contain at least 32 bytes outside DevelopmentTestMode.");
 if (developmentTestMode.Enabled || anonymousTestHosting)
 {
     builder.Services.AddAuthentication();
+}
+else if (stsLocal)
+{
+    builder.Services.AddStsLocalAuthentication(stsLocalOptions);
 }
 else
 {
@@ -193,7 +215,9 @@ builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("population.read", policy => policy
         .RequireAuthenticatedUser()
-        .RequireAssertion(context => context.User.FindAll("scope")
+        .RequireAssertion(context => stsLocal
+            ? StsCitizenAuthorization.IsAllowed(context.User, stsLocalOptions)
+            : context.User.FindAll("scope")
             .SelectMany(claim => claim.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
             .Contains(helseId.FacadeScope, StringComparer.Ordinal)));
 });
@@ -210,6 +234,22 @@ builder.Services.AddOpenApi(options => options.AddOperationTransformer((operatio
 builder.Services.AddSwaggerGen(options =>
 {
     options.OperationFilter<FhirSearchOperationFilter>();
+    if (stsLocal)
+    {
+        options.SwaggerDoc("v1", new Microsoft.OpenApi.Models.OpenApiInfo
+        {
+            Title = "FHIR API - local STS authorization experiment",
+            Version = "v1",
+            Description = "Local citizen-token validation only. Outgoing STS authorization to DHG is not configured; authorized searches return 503."
+        });
+        options.AddSecurityDefinition(StsLocalAuthentication.Scheme, new Microsoft.OpenApi.Models.OpenApiSecurityScheme
+        {
+            Type = Microsoft.OpenApi.Models.SecuritySchemeType.Http,
+            Scheme = "bearer",
+            BearerFormat = "JWT"
+        });
+        options.OperationFilter<StsLocalSwaggerOperationFilter>();
+    }
     if (anonymousTestHosting)
         options.SwaggerDoc("v1", new Microsoft.OpenApi.Models.OpenApiInfo
         {
@@ -258,7 +298,7 @@ app.Use(async (context, next) =>
     await next();
 });
 app.UseMiddleware<FhirExceptionMiddleware>();
-if (localDevelopmentTestMode)
+if (localDevelopmentTestMode || stsLocal)
 {
     app.Use(async (context, next) =>
     {
@@ -268,7 +308,7 @@ if (localDevelopmentTestMode)
             await FhirHttp.Result(
                     FhirHttp.Outcome(
                         "forbidden",
-                        "DevelopmentTestMode accepts requests only from the local machine."),
+                        "Local development authentication accepts requests only from the local machine."),
                     StatusCodes.Status403Forbidden)
                 .ExecuteAsync(context);
             return;
@@ -340,6 +380,11 @@ if (swaggerEnabled)
     app.UseSwagger();
     app.UseSwaggerUI(options =>
     {
+        if (stsLocal)
+        {
+            options.ConfigObject.AdditionalItems["persistAuthorization"] = false;
+            options.ConfigObject.AdditionalItems["validatorUrl"] = null;
+        }
         if (!publicTestSwagger) return;
         options.DocumentTitle = "DHG Test API — Swagger";
         options.ConfigObject.AdditionalItems["validatorUrl"] = null;
