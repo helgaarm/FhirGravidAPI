@@ -6,12 +6,14 @@ Denne inventory ble opprettet 2026-08-20 fra `Directory.Packages.props`, alle pr
 
 ## License summary
 
-Resolved NuGet graph inneholder 121 unike package/version pairs på tvers av production- og test-projects:
+NuGet inventory ble oppdatert 2026-11-27 etter bytte til xUnit uten Microsoft Testing Platform-support.
+
+Resolved NuGet graph inneholder 115 unike package/version pairs på tvers av production- og test-projects:
 
 | Declared license | Package/version pairs | Inkludert license text eller authoritative terms |
 | --- | ---: | --- |
-| MIT | 95 | [SPDX MIT](https://spdx.org/licenses/MIT.html) |
-| Apache-2.0 | 19 | [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
+| MIT | 90 | [SPDX MIT](https://spdx.org/licenses/MIT.html) |
+| Apache-2.0 | 18 | [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | BSD-3-Clause | 7 | [SPDX BSD-3-Clause](https://spdx.org/licenses/BSD-3-Clause.html) |
 
 ## Policy for dependency licenses
@@ -32,7 +34,7 @@ Tillegg av en ny license krever eksplisitt architecture- og legal review samt op
 | [Microsoft.AspNetCore.Authentication.JwtBearer](https://www.nuget.org/packages/Microsoft.AspNetCore.Authentication.JwtBearer/9.0.19) | 9.0.19 | MIT | Runtime |
 | [Microsoft.AspNetCore.OpenApi](https://www.nuget.org/packages/Microsoft.AspNetCore.OpenApi/9.0.19) | 9.0.19 | MIT | Runtime |
 | [Microsoft.IdentityModel.JsonWebTokens](https://www.nuget.org/packages/Microsoft.IdentityModel.JsonWebTokens/8.19.2) | 8.19.2 | MIT | Runtime |
-| [Microsoft.IdentityModel.Protocols.OpenIdConnect](https://www.nuget.org/packages/Microsoft.IdentityModel.Protocols.OpenIdConnect/8.19.2) | 8.19.2 | MIT | Test only |
+| [Microsoft.IdentityModel.Protocols.OpenIdConnect](https://www.nuget.org/packages/Microsoft.IdentityModel.Protocols.OpenIdConnect/8.19.2) | 8.19.2 | MIT | Runtime |
 | [OpenTelemetry.Exporter.OpenTelemetryProtocol](https://www.nuget.org/packages/OpenTelemetry.Exporter.OpenTelemetryProtocol/1.17.0) | 1.17.0 | Apache-2.0 | Runtime |
 | [OpenTelemetry.Extensions.Hosting](https://www.nuget.org/packages/OpenTelemetry.Extensions.Hosting/1.17.0) | 1.17.0 | Apache-2.0 | Runtime |
 | [OpenTelemetry.Instrumentation.AspNetCore](https://www.nuget.org/packages/OpenTelemetry.Instrumentation.AspNetCore/1.17.0) | 1.17.0 | Apache-2.0 | Runtime |
@@ -41,8 +43,10 @@ Tillegg av en ny license krever eksplisitt architecture- og legal review samt op
 | [Microsoft.AspNetCore.Mvc.Testing](https://www.nuget.org/packages/Microsoft.AspNetCore.Mvc.Testing/9.0.19) | 9.0.19 | MIT | Test only |
 | [Microsoft.NET.Test.Sdk](https://www.nuget.org/packages/Microsoft.NET.Test.Sdk/18.0.1) | 18.0.1 | MIT | Test only |
 | [coverlet.collector](https://www.nuget.org/packages/coverlet.collector/6.0.4) | 6.0.4 | MIT | Test only |
-| [xunit.v3](https://www.nuget.org/packages/xunit.v3/3.2.2) | 3.2.2 | Apache-2.0 | Test only |
+| [xunit.v3.mtp-off](https://www.nuget.org/packages/xunit.v3.mtp-off/3.2.2) | 3.2.2 | Apache-2.0 | Test only |
 | [xunit.runner.visualstudio](https://www.nuget.org/packages/xunit.runner.visualstudio/3.1.5) | 3.1.5 | Apache-2.0 | Test only |
+
+Tests bruker VSTest med `Microsoft.NET.Test.Sdk` og `xunit.runner.visualstudio`. `xunit.v3.mtp-off` beholder xUnit 3.2.2 uten de ubrukte Microsoft Testing Platform v1- og telemetry-dependencies. Se [xUnit-dokumentasjonen om package-valg](https://xunit.net/docs/getting-started/v3/microsoft-testing-platform).
 
 ## Resolved transitive dependency families
 
@@ -50,9 +54,9 @@ Noen package IDs resolves i mer enn én version fordi production- og test-projec
 
 | License | Packages og resolved versions |
 | --- | --- |
-| Apache-2.0 | `OpenTelemetry`, `OpenTelemetry.Api`, `OpenTelemetry.Api.ProviderBuilderExtensions` 1.17.0; `xunit.analyzers` 1.27.0; `xunit.v3.assert`, `xunit.v3.common`, `xunit.v3.core.mtp-v1`, `xunit.v3.extensibility.core`, `xunit.v3.mtp-v1`, `xunit.v3.runner.common`, `xunit.v3.runner.inproc.console` 3.2.2 |
+| Apache-2.0 | `OpenTelemetry`, `OpenTelemetry.Api`, `OpenTelemetry.Api.ProviderBuilderExtensions` 1.17.0; `xunit.analyzers` 1.27.0; `xunit.v3.assert`, `xunit.v3.common`, `xunit.v3.core.mtp-off`, `xunit.v3.extensibility.core`, `xunit.v3.runner.common`, `xunit.v3.runner.inproc.console` 3.2.2 |
 | BSD-3-Clause | `Fhir.Metrics` 1.3.1; `Hl7.Fhir.Base`, `Hl7.Fhir.Conformance` 6.3.0; `Polly.Core`, `Polly.Extensions`, `Polly.RateLimiting` 8.4.2 |
-| MIT | `Microsoft.ApplicationInsights` 2.23.0; `Microsoft.AspNetCore.TestHost` 9.0.19; `Microsoft.Bcl.AsyncInterfaces` 6.0.0; `Microsoft.Bcl.Cryptography` 10.0.2; `Microsoft.Bcl.Memory` 10.0.4; `Microsoft.CodeCoverage` 18.0.1; alle resolved `Microsoft.Extensions.*` packages (8.0.0–8.0.2, 9.0.0, 9.0.11, 9.0.19, 10.0.0, 10.0.4); alle resolved `Microsoft.IdentityModel.*` packages 8.19.2; `Microsoft.NETCore.Platforms` 5.0.0; `Microsoft.OpenApi` 1.6.25; `Microsoft.Testing.*` packages 1.9.1; `Microsoft.TestPlatform.ObjectModel`, `Microsoft.TestPlatform.TestHost` 18.0.1; `Microsoft.Win32.Registry` 5.0.0; `Newtonsoft.Json` 13.0.4; `Swashbuckle.AspNetCore.Swagger`, `Swashbuckle.AspNetCore.SwaggerGen`, `Swashbuckle.AspNetCore.SwaggerUI` 9.0.6; `System.Collections.Immutable` 8.0.0; `System.ComponentModel.Annotations` 5.0.0; `System.Diagnostics.DiagnosticSource` 10.0.4; `System.Diagnostics.EventLog` 9.0.19; `System.IdentityModel.Tokens.Jwt` 8.0.1 og 8.19.2; `System.Reflection.Emit.Lightweight` 4.7.0; `System.Reflection.Metadata` 8.0.0; `System.Security.AccessControl`, `System.Security.Principal.Windows` 5.0.0; `System.Threading.RateLimiting` 8.0.0 |
+| MIT | `Microsoft.AspNetCore.TestHost` 9.0.19; `Microsoft.Bcl.AsyncInterfaces` 6.0.0; `Microsoft.Bcl.Cryptography` 10.0.2; `Microsoft.Bcl.Memory` 10.0.4; `Microsoft.CodeCoverage` 18.0.1; alle resolved `Microsoft.Extensions.*` packages (8.0.0–8.0.2, 9.0.0, 9.0.11, 9.0.19, 10.0.0, 10.0.4); alle resolved `Microsoft.IdentityModel.*` packages 8.19.2; `Microsoft.NETCore.Platforms` 5.0.0; `Microsoft.OpenApi` 1.6.25; `Microsoft.TestPlatform.ObjectModel`, `Microsoft.TestPlatform.TestHost` 18.0.1; `Microsoft.Win32.Registry` 5.0.0; `Newtonsoft.Json` 13.0.4; `Swashbuckle.AspNetCore.Swagger`, `Swashbuckle.AspNetCore.SwaggerGen`, `Swashbuckle.AspNetCore.SwaggerUI` 9.0.6; `System.Collections.Immutable` 8.0.0; `System.ComponentModel.Annotations` 5.0.0; `System.Diagnostics.DiagnosticSource` 10.0.4; `System.Diagnostics.EventLog` 9.0.19; `System.IdentityModel.Tokens.Jwt` 8.0.1 og 8.19.2; `System.Reflection.Emit.Lightweight` 4.7.0; `System.Reflection.Metadata` 8.0.0; `System.Security.AccessControl`, `System.Security.Principal.Windows` 5.0.0; `System.Threading.RateLimiting` 8.0.0 |
 
 Direkte dependencies kan også forekomme transitively i andre projects. Deres license er fortsatt den som er registrert i tabellen over direct dependencies.
 
