@@ -36,7 +36,8 @@ public sealed class FhirSearchOperationFilter : IOperationFilter
                 properties["code"] = new OpenApiSchema
                 {
                     Type = "string",
-                    Description = "Valgfritt system|code Observation filter."
+                    Description = "Valgfritt Observation-filter: ett system|code-par eller kommaseparerte par med OR-semantikk. Hvert par må ha system og kode. FHIR-escaping med bakstrek støttes. Gjentatt code (AND) støttes ikke. Utelatt eller tom verdi gir ingen kodefiltrering.",
+                    Example = new OpenApiString("http://loinc.org|18185-9,http://loinc.org|85354-9,http://loinc.org|29463-7")
                 };
                 properties["category"] = new OpenApiSchema
                 {

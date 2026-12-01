@@ -16,10 +16,12 @@ Støttede FHIR-operasjoner:
 ```text
 GET /fhir/metadata
 POST /fhir/Patient/_search                 identifier={nin}
-POST /fhir/Observation/_search     patient.identifier={nin}[&code={system}|{code}][&category={code}][&date={prefix}{yyyy-MM-dd}]
+POST /fhir/Observation/_search     patient.identifier={nin}[&code={system}|{code},...][&category={code}][&date={prefix}{yyyy-MM-dd}]
 POST /fhir/Encounter/_search       patient.identifier={nin}
 POST /fhir/CareTeam/_search        patient.identifier={nin}
 ```
+
+`Observation.code` støtter ett `system|code`-par eller en kommaseparert liste med OR-semantikk. Alle treff returneres i samme Bundle uten duplikater fra overlappende kodefiltre. `category` og `date` avgrenser hele resultatet. Se [kodefilterets kontrakt](docs/api-contract.md#kodefilter-for-observation) og [eksempel med tre koder](examples/fhir-queries.md#flere-observasjonskoder-i-ett-søk).
 
 POST `_search` mottar fødselsnummeret i en `application/x-www-form-urlencoded`-kropp på maksimalt 4096 byte og bruker ikke `X-Patient-Context`. Ordinær autentisert drift krever et gyldig HelseID-token og DPoP-bevis med konfigurert OAuth-tilgangsomfang, som standard `nhn:population-data-facade/read`. Lokal `DevelopmentTestMode` og eksplisitt `AllowAnonymousHosting` i Azure Test tillater anonyme konsumentkall. Utenfor lokal `DevelopmentTestMode` lager fasaden en pseudonym `Patient.id` med HMAC. I lokal `DevelopmentTestMode` godtas bare fødselsnumre fra konfigurerte syntetiske aliaser.
 

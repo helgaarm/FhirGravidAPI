@@ -142,15 +142,6 @@ public static class FhirEndpoints
         return FhirHttp.Result(mapper.SearchBundle(resources, ServiceBase(httpContext), included));
     }
 
-    private static PopulationCode? ParseCode(string? code)
-    {
-        if (string.IsNullOrWhiteSpace(code)) return null;
-        var separator = code.IndexOf('|');
-        if (separator <= 0 || separator == code.Length - 1)
-            throw new PopulationDataException(PopulationErrorKind.InvalidPatientContext, "Code must use the system|code token form.");
-        return new PopulationCode(code[..separator], code[(separator + 1)..], string.Empty);
-    }
-
     private static PopulationObservationSearch ParseObservationSearch(
         string? code,
         string? category,
@@ -177,7 +168,7 @@ public static class FhirEndpoints
         }
 
         return new PopulationObservationSearch(
-            ParseCode(code),
+            FhirCodeSearch.Parse(code),
             categorySystem,
             categoryCode,
             ParseDate(date));

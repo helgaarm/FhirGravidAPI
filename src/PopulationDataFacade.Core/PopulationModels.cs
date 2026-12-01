@@ -58,7 +58,7 @@ public sealed record PopulationObservation(
     string? FocusPatientId = null);
 
 public sealed record PopulationObservationSearch(
-    PopulationCode? Code = null,
+    IReadOnlyList<PopulationCode>? Codes = null,
     string? CategorySystem = null,
     string? CategoryCode = null,
     PopulationDateSearch? Date = null);

@@ -81,12 +81,12 @@ public sealed class FhirPopulationMapper : IFhirPopulationMapper
             .ToArray();
 
     public IReadOnlyList<Observation> MapObservations(PopulationSnapshot snapshot, PopulationCode? filter = null) =>
-        MapObservations(snapshot, new PopulationObservationSearch(Code: filter));
+        MapObservations(snapshot, new PopulationObservationSearch(Codes: filter is null ? null : [filter]));
 
     public IReadOnlyList<Observation> MapObservations(PopulationSnapshot snapshot, PopulationObservationSearch search)
     {
         return snapshot.Observations
-            .Where(x => search.Code is null || PopulationCodes.Matches(x.Code, search.Code))
+            .Where(x => search.Codes is null || search.Codes.Any(code => PopulationCodes.Matches(x.Code, code)))
             .Where(x => MatchesCategory(x, search))
             .Where(x => MatchesDate(x.Effective, search.Date))
             .Select(x => MapObservation(snapshot.Patient.LogicalId, x))
@@ -428,7 +428,8 @@ public sealed class FhirPopulationMapper : IFhirPopulationMapper
                 {
                     Name = "code",
                     Type = SearchParamType.Token,
-                    Definition = "http://hl7.org/fhir/SearchParameter/clinical-code"
+                    Definition = "http://hl7.org/fhir/SearchParameter/clinical-code",
+                    Documentation = "Optional system|code tokens separated by commas (OR). Each token requires both system and code. FHIR backslash escaping is supported. Repeated code parameters (AND) are not supported. Omit or leave blank for no code filter."
                 },
                 new CapabilityStatement.SearchParamComponent
                 {

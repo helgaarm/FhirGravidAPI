@@ -275,7 +275,11 @@ public sealed class DevelopmentTestModeTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(schema.GetProperty("properties").TryGetProperty("patient.identifier", out _));
         Assert.Equal("patient.identifier", Assert.Single(schema.GetProperty("required").EnumerateArray()).GetString());
-        Assert.True(schema.GetProperty("properties").TryGetProperty("code", out _));
+        var code = schema.GetProperty("properties").GetProperty("code");
+        Assert.Equal("string", code.GetProperty("type").GetString());
+        Assert.Contains("OR", code.GetProperty("description").GetString());
+        Assert.Equal("http://loinc.org|18185-9,http://loinc.org|85354-9,http://loinc.org|29463-7",
+            code.GetProperty("example").GetString());
         Assert.True(schema.GetProperty("properties").TryGetProperty("category", out _));
         Assert.True(schema.GetProperty("properties").TryGetProperty("date", out _));
         Assert.DoesNotContain("X-Patient-Context", operation.ToString());

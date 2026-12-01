@@ -75,6 +75,35 @@ $response = Invoke-RestMethod `
 
 Tokenet må inneholde tilgangsomfanget fra `HelseId:FacadeScope`, som standard `nhn:population-data-facade/read`. `population.read` er den interne autorisasjonspolicyen. Utenfor lokal aliasmodus bruker svaret en pseudonym pasient-ID som er stabil for samme identifikator og HMAC-nøkkel. Fødselsnummeret returneres ikke og skal ikke legges i en GET-spørring. Sett `$patientNin = $null` når POST-søkene er ferdige.
 
+## Flere observasjonskoder i ett søk
+
+Bruk ett `code`-felt med komma mellom komplette `system|code`-par. Dette gir OR: svangerskapsalder, blodtrykk eller kroppsvekt. Les `$patientNin` interaktivt som vist ovenfor før kallet. Eksemplet gjelder lokal eller anonym testdrift; i autentisert drift må `-Headers $authenticatedSearchHeaders` også angis med et nytt DPoP-bevis for dette kallet.
+
+```powershell
+$observations = Invoke-RestMethod `
+  -Method Post `
+  -Uri "$facadeBase/fhir/Observation/_search" `
+  -ContentType "application/x-www-form-urlencoded" `
+  -Body @{
+    "patient.identifier" = $patientNin
+    code = "http://loinc.org|18185-9,http://loinc.org|85354-9,http://loinc.org|29463-7"
+  }
+$patientNin = $null
+```
+
+PowerShell skjemakoder feltverdiene. Det eksisterende testskriptet kan også brukes lokalt og spør skjult etter syntetisk identifikator:
+
+```powershell
+$observations = ./scripts/Invoke-FhirTestApi.ps1 `
+  -BaseUrl http://localhost:5184 `
+  -Resource Observation `
+  -Code 'http://loinc.org|18185-9,http://loinc.org|85354-9,http://loinc.org|29463-7'
+```
+
+Treffene ligger i samme `searchset`-Bundle. Dupliserte kodepar lager ikke doble treff, men flere målinger av samme type beholdes. Hvert par må ha sitt eget system. `category` og `date` kan avgrense hele kodeutvalget; `category=vital-signs` vil utelate svangerskapsalder, som er mappet til `survey`. Uten `code` returneres alle tilgjengelige observasjoner som oppfyller øvrige filtre. Se [full kontrakt, escaping og feilhåndtering](../docs/api-contract.md#kodefilter-for-observation).
+
+Ett søk gir normalt én DHG-statuslesing og én lesing av aktivt helsekort, uansett antall koder. Endringen må publiseres separat før eksemplet kan brukes mot en eksisterende Azure-instans.
+
 ## CapabilityStatement
 
 Direkte kall til API-et er anonymt:

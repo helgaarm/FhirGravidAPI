@@ -17,6 +17,29 @@ Bruk `/swagger/v1/swagger.json` som primær generert spesifikasjon for forespør
 
 Se [pasient-ID og lokal testing](patient-context-testing.md), [Azure-bruk](azure-test-deployment.md) og [FHIR-spørringer](../examples/fhir-queries.md). NIN returneres ikke i `Patient.identifier`; morens Patient kan inneholde navn og adresse fra DHG.
 
+## Kodefilter for Observation
+
+`POST /fhir/Observation/_search` støtter ett valgfritt `code`-felt med ett eller flere `system|code`-par. Komma mellom parene gir OR-semantikk: observasjonen må matche minst ett par. Hvert par må angi både system og kode; et system arves ikke fra forrige par. Dette følger [FHIR R4s regler for OR-søk](https://hl7.org/fhir/R4/search.html#combining).
+
+Eksempel på feltets verdi før skjemakoding:
+
+```text
+http://loinc.org|18185-9,http://loinc.org|85354-9,http://loinc.org|29463-7
+```
+
+- Ett kodepar virker som før. Utelatt, tomt eller bare blanktegn i hele `code`-feltet betyr ingen kodefiltrering.
+- Match skjer mot hele paret, inkludert supplerende standardkodinger. For eksempel matcher LOINC `29463-7` mors vekt selv om den primære kodingen er SNOMED CT.
+- Dupliserte kodepar eller flere kodinger som matcher samme observasjon gir ikke doble Bundle-entries. Ulike målinger med samme kode beholdes.
+- `category` og `date` kombineres med AND mot hele kodeutvalget. Svar inneholder bare tilgjengelige treff fra aktivt helsekort; alle etterspurte typer trenger ikke finnes.
+- Ukjente, syntaktisk gyldige kodepar gir ingen treff for det paret. Bare ukjente par gir `200` med `Bundle.type=searchset` og `total=0`.
+- Tomme listeelementer, manglende system eller kode, ekstra `|` uten escaping og ugyldig escaping gir `400 OperationOutcome` før DHG-lesing. Kode uten system, `|code` og `system|` støttes ikke.
+- `code` kan bare forekomme én gang. Gjentatt `code` ville bety AND i FHIR og støttes fortsatt ikke; slike forespørsler gir `400`. Bruk komma i ett felt for OR.
+- Bokstavelige spesialtegn i system eller kode escapes etter FHIR-reglene: `\,`, `\|`, `\$` og `\\`. Deretter skjemakodes hele feltet. For eksempel betyr `urn:example|a\,b` én kode med verdien `a,b`; et vanlig komma skiller alternativer. Prosentkoding alene erstatter ikke FHIR-escaping. Se [FHIR R4 escaping](https://hl7.org/fhir/R4/search.html#escaping).
+
+Fasaden henter DHG-status og det aktive helsekortet én gang per vellykket søk og filtrerer lokalt. Kodefilteret sendes ikke til DHG. Normalt gjøres derfor to DHG-datakall uavhengig av antall koder; tokenkall og eventuelle nye forsøk kommer i tillegg. `_include` bruker samme øyeblikksbilde uten ekstra kildelesing eller mellomlagring.
+
+Swagger/OpenAPI og `CapabilityStatement.rest.resource.searchParam.documentation` beskriver støtten. [Søkeeksemplene](../examples/fhir-queries.md#flere-observasjonskoder-i-ett-søk) viser hvordan tre observasjonstyper hentes i én Bundle. Funksjonen må publiseres separat før den er tilgjengelig i en allerede kjørende instans.
+
 ## Svar og feil
 
 Vellykkede søk gir `200` med FHIR `Bundle`. Feil fra fasadens kontrollerte feilhåndtering gir `OperationOutcome` med `application/fhir+json` og `Cache-Control: no-store`. Statusene avhenger av operasjon og tilgangsmodus:

@@ -47,6 +47,11 @@ public sealed class FhirApiTests(FhirFacadeFactory factory) : IClassFixture<Fhir
             .Single(resource => resource.GetProperty("type").GetString() == "Observation");
         Assert.False(observation.TryGetProperty("profile", out _));
         Assert.False(observation.TryGetProperty("supportedProfile", out _));
+        var code = Assert.Single(observation.GetProperty("searchParam").EnumerateArray(),
+            parameter => parameter.GetProperty("name").GetString() == "code");
+        Assert.Equal("token", code.GetProperty("type").GetString());
+        Assert.Contains("commas (OR)", code.GetProperty("documentation").GetString());
+        Assert.Contains("Repeated code parameters (AND) are not supported", code.GetProperty("documentation").GetString());
         Assert.Contains(observation.GetProperty("searchParam").EnumerateArray(),
             parameter => parameter.GetProperty("name").GetString() == "category");
         Assert.Contains(observation.GetProperty("searchParam").EnumerateArray(),

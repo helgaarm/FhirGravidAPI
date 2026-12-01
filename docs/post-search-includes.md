@@ -57,6 +57,7 @@ patient.identifier=<godkjent-syntetisk-nin>&_include=Observation%3Asubject&_incl
 - `Bundle.total` teller bare treff. Inkluderte ressurser dedupliseres og har konsistente `fullUrl`-verdier.
 - `_include` er valgfritt. Uten feltet eller med tom verdi (`_include=`) returneres bare treff. Tomme verdier ignoreres også når feltet gjentas sammen med gyldige inkluderinger. Be om alle tre Observation-inkluderingene for å få mor, refererte fostre og konsultasjoner i samme svar.
 - Alle ressurser kommer fra samme aktive DHG-øyeblikksbilde. Inkludering gir ingen ekstra DHG-lesing eller mellomlagring.
+- Ett `code`-felt kan inneholde kommaseparerte `system|code`-par med OR-semantikk. `_include` gjelder da referanser fra alle treffene i kodeutvalget. Se [kodefilteret](api-contract.md#kodefilter-for-observation).
 - Ugyldige verdier, jokertegn, `_include:iterate` og `_revinclude` gir `400` før kildelesing. Identifikator, `code`, `category` og `date` kan fortsatt ikke gjentas.
 - Et filter uten treff gir `total=0` uten inkluderte ressurser. Et filtrert søk er ingen fullstendig oversikt over fostrene i svangerskapet.
 - Uten positiv DHG-fosteridentitet opprettes verken foster-Patient eller `focus`. Manglende identitet fylles ikke inn fra fritekst eller antall fostre.
