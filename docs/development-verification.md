@@ -51,6 +51,7 @@ try {
 
 ```powershell
 docker build --tag fhir-gravid-api:verify .
+docker build --target citizen --tag fhir-gravid-citizen-api:verify .
 docker build --file auth-gateway/Dockerfile --tag fhir-gravid-auth-gateway:verify .
 git diff --check
 git status --short

@@ -1,8 +1,14 @@
 <#
 .SYNOPSIS
-Opens the Azure DHG Test Swagger page. No credentials or local settings required.
+Opens Swagger for the selected Azure DHG Test facade.
+.EXAMPLE
+./scripts/Open-AzureSwagger.ps1 -Mode Citizen
 #>
 [CmdletBinding()]
-param()
+param(
+    [ValidateSet('HealthcareProfessional', 'Citizen')]
+    [string]$Mode = 'HealthcareProfessional'
+)
 
-Start-Process 'https://fhir-gravid-test.blackbay-1cf2ad3e.norwayeast.azurecontainerapps.io/swagger/index.html'
+$appName = if ($Mode -eq 'Citizen') { 'fhir-gravid-sts-test' } else { 'fhir-gravid-test' }
+Start-Process "https://$appName.blackbay-1cf2ad3e.norwayeast.azurecontainerapps.io/swagger/index.html"

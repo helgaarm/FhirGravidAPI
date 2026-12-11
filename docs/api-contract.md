@@ -4,7 +4,7 @@
 
 Bruk `/swagger/v1/swagger.json` som primær generert spesifikasjon for forespørsler og Swagger UI på `/swagger/index.html` for interaktiv testing. Les også identifikatorreglene og feilkontrakten nedenfor før klientimplementering.
 
-`/openapi/v1.json` genereres separat av ASP.NET Core. Begge generatorene bruker `FhirSearchOperationFilter` for POST-skjemaer, identifikatorformat og gjentatte `_include`-felt. Noen feilsvar, blant annet `503`, mangler fortsatt i generert responsmetadata; feiltabellen nedenfor supplerer spesifikasjonene.
+Hent spesifikasjonen fra verten klienten skal kalle. CitizenApi beskriver `HelsenorgeSts` som HTTP Bearer på hvert POST-søk. Metadata er åpent. HelseID-verten tilbyr i tillegg `/openapi/v1.json` via ASP.NET Core. Generatorene bruker `FhirSearchOperationFilter` for skjemaer og gjentatte `_include`-felt. Feiltabellen nedenfor supplerer spesifikasjonene.
 
 ## Forespørsler og identifikatorer
 
@@ -13,7 +13,7 @@ Bruk `/swagger/v1/swagger.json` som primær generert spesifikasjon for forespør
 - Identifikatoren må forekomme nøyaktig én gang og bestå av elleve ASCII-sifre. Ingen identifikatorsystemer, `system|value`, kontrollsifferkontroll eller validering av identifikatortype er implementert.
 - `GET /fhir/metadata` er eneste FHIR GET-operasjon og returnerer CapabilityStatement. Kliniske GET-ruter og aliasendepunktet er fjernet.
 - POST Observation støtter gjentatt `_include` med `Observation:subject`, `Observation:focus` og `Observation:encounter`. Encounter og CareTeam støtter henholdsvis `Encounter:patient` og `CareTeam:patient`. Se [inkluderinger](post-search-includes.md).
-- Lokal utvikling og publisert Azure Test tillater anonyme konsumentkall. Ordinær autentisert drift krever HelseID/DPoP og konfigurert scope, som standard `nhn:population-data-facade/read`.
+- Helsepersonelltesten i Azure tillater anonyme konsumentkall. Innbyggertesten krever et eksternt innbyggertoken og en identifikator lik tokenets `sub`. Ordinær autentisert HelseID-drift krever HelseID/DPoP og konfigurert scope, som standard `nhn:population-data-facade/read`. [Velg testinstans](azure-test-deployment.md)
 
 Se [pasient-ID og lokal testing](patient-context-testing.md), [Azure-bruk](azure-test-deployment.md) og [FHIR-spørringer](../examples/fhir-queries.md). NIN returneres ikke i `Patient.identifier`; morens Patient kan inneholde navn og adresse fra DHG.
 
@@ -48,7 +48,7 @@ Vellykkede søk gir `200` med FHIR `Bundle`. Feil fra fasadens kontrollerte feil
 | --- | --- |
 | 400 | Ugyldig inkludering, identifikatorformat, skjema eller søkefilter |
 | 401 | Ugyldig innkommende autentisering i autentisert modus, eller avvist utgående DHG-autorisasjon |
-| 403 | Manglende scope, avvist DHG-tilgang eller samtykke |
+| 403 | Manglende scope, avvist representasjon, søkepasient ulik `sub`, avvist DHG-tilgang eller samtykke |
 | 404 | Ukjent testidentifikator eller pasient, eller manglende aktivt helsekort |
 | 429 | DHG-begrensning etter klientens eventuelle nye forsøk |
 | 500 | Konfigurasjonsfeil eller uventet intern feil |

@@ -88,13 +88,16 @@ public partial class CitizenProgram
             options.SwaggerDoc("v1", new OpenApiInfo
             {
                 Title = "DHG FHIR – innbygger (Helsenorge STS Test)", Version = "v1",
-                Description = "Separat innbygger-API. Søk gjelder bare pasienten i tokenets sub. DHG-tilgang må være konfigurert."
+                Description = "Velg Authorize og lim inn det eksterne innbyggertokenet fra Helsenorge Test uten Bearer-prefiks. " +
+                    "Prøv POST /fhir/Patient/_search med testinnbyggerens fødselsnummer fra sub i feltet identifier. " +
+                    "De andre søkene bruker patient.identifier. Fasaden sender samme token til DHG Test."
             });
             options.OperationFilter<FhirSearchOperationFilter>();
             options.OperationFilter<StsLocalSwaggerOperationFilter>(HelsenorgeStsOptions.Scheme);
             options.AddSecurityDefinition(HelsenorgeStsOptions.Scheme, new OpenApiSecurityScheme
             {
-                Type = SecuritySchemeType.Http, Scheme = "bearer", BearerFormat = "JWT"
+                Type = SecuritySchemeType.Http, Scheme = "bearer", BearerFormat = "JWT",
+                Description = $"Eksternt innbyggertoken med audience {sts.Audience} og scope {sts.RequiredScope}."
             });
         });
         builder.Services.AddHealthChecks();
@@ -104,7 +107,11 @@ public partial class CitizenProgram
         {
             context.TraceIdentifier = Guid.NewGuid().ToString("D");
             context.Response.Headers["X-Correlation-ID"] = context.TraceIdentifier;
-            context.Response.Headers.CacheControl = "no-store";
+            context.Response.OnStarting(() =>
+            {
+                context.Response.Headers.CacheControl = "no-store";
+                return Task.CompletedTask;
+            });
             context.Response.Headers["Referrer-Policy"] = "no-referrer";
             context.Response.Headers["X-Content-Type-Options"] = "nosniff";
             context.Response.Headers["X-Frame-Options"] = "DENY";
@@ -113,17 +120,29 @@ public partial class CitizenProgram
                 await FhirHttp.Result(FhirHttp.Outcome("forbidden", "The citizen host accepts only local connections."), 403).ExecuteAsync(context);
                 return;
             }
+            // Staging's public origin is HTTPS. Do not trust caller-supplied forwarding headers.
+            if (app.Environment.IsStaging()) context.Request.Scheme = Uri.UriSchemeHttps;
             await next();
         });
         app.UseMiddleware<FhirExceptionMiddleware>();
         app.UseAuthentication();
         app.UseAuthorization();
-        // Keep documentation local to development; no consumer token is stored in the UI.
-        if (app.Environment.IsDevelopment())
+        if (app.Environment.IsDevelopment() ||
+            (app.Environment.IsStaging() && configuration.GetValue<bool>("Swagger:PublicTestDocumentation")))
         {
+            app.UseWhen(context => context.Request.Path.StartsWithSegments("/swagger"), branch =>
+                branch.Use(async (context, next) =>
+                {
+                    context.Response.Headers.ContentSecurityPolicy =
+                        "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
+                        "frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'";
+                    await next();
+                }));
             app.UseSwagger();
             app.UseSwaggerUI(options =>
             {
+                options.DocumentTitle = "DHG Test – Swagger for innbygger (STS)";
+                options.SwaggerEndpoint("v1/swagger.json", "Helsenorge STS · DHG Test");
                 options.ConfigObject.AdditionalItems["persistAuthorization"] = false;
                 options.ConfigObject.AdditionalItems["validatorUrl"] = null;
             });

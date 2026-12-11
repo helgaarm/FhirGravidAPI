@@ -70,6 +70,7 @@ Bare `GET`, `HEAD` og `POST` godtas. Forespørselskroppen er begrenset til 1 MiB
     <tr><td>Gateway i <code>authenticate</code>-modus</td><td>HelseID og DPoP</td><td>HelseID og DPoP</td><td>HelseID og DPoP</td></tr>
     <tr><td>Separat autentisert testmodus med offentlig dokumentasjon</td><td>HelseID og DPoP</td><td>HelseID og DPoP</td><td>Anonym lesing; Try it out bruker kortlivet testtoken og DPoP</td></tr>
     <tr><td>Publisert Azure Test med <code>AllowAnonymousHosting</code></td><td>Anonym</td><td>Anonym; syntetiske DHG Test-pasienter</td><td>Anonym, inkludert Try it out</td></tr>
+    <tr><td>Azure Test med CitizenApi</td><td>Anonym</td><td>Eksternt Helsenorge Bearer-token for søkepasienten</td><td>Offentlig Swagger med Authorize når dokumentasjon er aktivert i Staging</td></tr>
     <tr><td>Direkte API i lokal <code>DevelopmentTestMode</code></td><td>Anonym</td><td>Anonym</td><td>Anonym</td></tr>
     <tr><td>Direkte API i ordinær autentisert drift</td><td>Anonym</td><td>Krever gatewayvalidert HelseID-token</td><td>Anonymt utenfor produksjon; deaktivert som standard i produksjon</td></tr>
   </tbody>
@@ -109,6 +110,8 @@ Rå feildetaljer fra HelseID og DHG returneres ikke. En uventet 500-feil innehol
 Den genererte responsmetadataen er ufullstendig i begge OpenAPI-dokumentene. «Undocumented» i Swagger betyr derfor ikke at feilen er ukjent for implementasjonen. Se [API-kontrakt og feil](api-contract.md).
 
 ## Feilsøking når metadata virker, men pasientsøk feiler
+
+På STS-verten krever første Patient-søk et gyldig eksternt testtoken. Ved `401` kontrollerer du utsteder, utløp, audience og tilgang til Test-02 JWKS. Ved `403` kontrollerer du `scp`, `act_type`, søkepasientens samsvar med `sub` og DHG-samtykke. Også DHG kan returnere `401` eller `403`. Klarhetsproben på innbyggerverten kontrollerer at videresending er konfigurert. [Testflyt med innbyggertoken](helsenorge-sts-citizen.md#test-med-innbyggertoken-i-swagger)
 
 `/fhir/metadata` lager en CapabilityStatement uten DHG-kall. `/health/live` og `/health/ready` tester prosessene og forbindelsen fra gatewayen til API-et. Swagger, metadata og readiness kan derfor virke samtidig som utgående HelseID- eller DHG-kall feiler.
 

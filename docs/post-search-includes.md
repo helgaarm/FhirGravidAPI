@@ -16,7 +16,7 @@ $env:DevelopmentTestMode__Enabled = 'true'
 dotnet run --no-build --no-launch-profile --project src/PopulationDataFacade.Api -- --urls http://localhost:5184
 ```
 
-Åpne [lokal Swagger](http://localhost:5184/swagger/index.html). `GET /fhir/metadata` heter **Get server CapabilityStatement**. De øvrige fire FHIR-operasjonene er POST `_search`. Kliniske GET-ruter og `/test/patient-context/{alias}` er fjernet i alle tilgangsmoduser. Innkommende HelseID/DPoP kreves fortsatt i autentisert modus.
+Åpne [lokal Swagger](http://localhost:5184/swagger/index.html). `GET /fhir/metadata` heter **Get server CapabilityStatement**. De øvrige fire FHIR-operasjonene er POST `_search`. Kliniske GET-ruter og `/test/patient-context/{alias}` er fjernet i alle tilgangsmoduser. De samme POST-skjemaene finnes i begge Azure-instansene. Innbyggerverten krever et eksternt Helsenorge-token og pasientidentifikator lik `sub`. [Velg Swagger](azure-test-deployment.md)
 
 ## Test mor og foster
 

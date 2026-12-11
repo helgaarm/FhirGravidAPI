@@ -1,5 +1,7 @@
 # Oppsett av HelseID
 
+HelseID brukes av helsepersonellfasaden. Innbyggertesten bruker et eksternt Helsenorge-token. [Oppsett for Helsenorge STS](helsenorge-sts-citizen.md)
+
 ## Registreringer
 
 Autentisert drift krever:
@@ -15,7 +17,7 @@ For en autentisert, hostet testinstans kan `HelseIdTestToken:AllowAuthenticatedH
 
 ## Autentisert flyt
 
-Azure-testinstansen bruker nå `HelseIdTestToken:AllowAnonymousHosting=true` og
+Helsepersonelltesten i Azure bruker `HelseIdTestToken:AllowAnonymousHosting=true` og
 gatewaymodus `anonymous-test`. Konsumentene trenger ingen innlogging eller nøkler.
 Denne modusen krever `Staging`, DHG Test, aktivert TEST-tokenverktøy og
 `AllowAuthenticatedHosting=false`. Azure beholder TTT-nøkkelen og den syntetiske

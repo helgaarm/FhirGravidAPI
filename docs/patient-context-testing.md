@@ -9,7 +9,7 @@ Fasaden skiller FHIR-pasient-ID fra fødselsnummer. Fødselsnummer returneres ik
   <tbody>
     <tr><td>Alias, for eksempel <code>synthetic_1</code></td><td>Lokalt navn på en konfigurert syntetisk testpasient</td></tr>
     <tr><td><code>LogicalId</code>, for eksempel <code>patient-test-1</code></td><td>FHIR <code>Patient.<wbr>id</code> i lokal testmodus</td></tr>
-    <tr><td>Fødselsnummer</td><td>Sendes bare til DHG i påkrevd header eller mottas i POST <code>_search</code>-kroppen</td></tr>
+    <tr><td>Fødselsnummer</td><td>Angis i POST-kroppen. HelseID-fasaden setter DHGs pasientheader. CitizenApi sjekker samsvar med <code>sub</code> og videresender innbyggertokenet.</td></tr>
     <tr><td>Pseudonym pasient-ID</td><td>FHIR <code>Patient.<wbr>id</code> fra HMAC ved POST <code>_search</code> utenfor lokal aliasmodus, inkludert anonym Azure Test</td></tr>
     <tr><td>Foster-ID</td><td>Pseudonym FHIR-ID fra morens logiske ID, aktiv DHG-post og positiv <code>fosterId</code></td></tr>
   </tbody>
@@ -78,7 +78,7 @@ I autentisert modus må DPoP-beviset være nytt for hvert kall. `htm` er HTTP-me
 
 I lokal `DevelopmentTestMode` er POST-søkene anonyme, men fødselsnummeret må samsvare med ett konfigurert testalias. Returnerte ressurser bruker aliasets `LogicalId`.
 
-Den publiserte Azure-testinstansen bruker `AllowAnonymousHosting` i `Staging`: POST-søk krever ingen innkommende token, DPoP-bevis eller pasientkontekst. Identifikatoren trenger ikke et lokalt alias. Azure håndterer utgående DHG-autorisasjon med en konfigurert syntetisk testidentitet. Azure-oppsettet har ingen pasientaliaser. Nye lokale API-endringer er ikke publisert automatisk. Bruk POST-søk som beskrevet i [Azure-guiden](azure-test-deployment.md).
+Helsepersonelltesten i Azure bruker `AllowAnonymousHosting` i `Staging`: POST-søk krever ingen innkommende token, DPoP-bevis eller pasientkontekst. Identifikatoren trenger ikke et lokalt alias. Azure håndterer utgående DHG-autorisasjon med en konfigurert syntetisk testidentitet. Azure-oppsettet har ingen pasientaliaser. Nye lokale API-endringer er ikke publisert automatisk. Bruk POST-søk som beskrevet i [Azure-guiden](azure-test-deployment.md).
 
 
 ```powershell
@@ -105,7 +105,7 @@ Eksemplet over er for anonym testmodus. I autentisert modus legges forespørsels
   </thead>
   <tbody>
     <tr><td><code>400</code></td><td>Skjemaet, inkluderingene eller fødselsnummerformatet er ugyldig</td></tr>
-    <tr><td><code>401</code></td><td>Innkommende HelseID/DPoP i autentisert modus, eller utgående DHG-autorisasjon, er ugyldig</td></tr>
+    <tr><td><code>401</code></td><td>Ugyldig HelseID/DPoP, ugyldig innbyggertoken eller avvist utgående DHG-autorisasjon</td></tr>
     <tr><td><code>403</code></td><td>Tilgangsomfang, DHG-tilgang eller DHG-samtykke avvises</td></tr>
     <tr><td><code>404</code></td><td>Konfigurert testidentifikator, pasient, aktivt helsekort eller samsvarende pasient-ID finnes ikke</td></tr>
     <tr><td><code>429</code></td><td>DHG har begrenset forespørselsraten</td></tr>

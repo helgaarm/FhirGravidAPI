@@ -255,12 +255,54 @@ public sealed class CitizenApiTests
     }
 
     [Fact]
-    public async Task Staging_does_not_expose_Swagger()
+    public async Task Staging_hides_Swagger_unless_enabled()
     {
         await using var factory = new CitizenApiFactory(environment: "Staging");
         using var client = factory.CreateClient();
         using var response = await client.GetAsync("/swagger/index.html", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        using var spec = await client.GetAsync("/swagger/v1/swagger.json", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, spec.StatusCode);
+    }
+
+    [Fact]
+    public async Task Staging_Swagger_documents_and_enforces_the_citizen_bearer_flow()
+    {
+        await using var factory = new CitizenApiFactory(new() { ["Swagger:PublicTestDocumentation"] = "true" }, "Staging");
+        using var client = factory.CreateClient();
+        var ct = TestContext.Current.CancellationToken;
+        using var ui = await client.GetAsync("/swagger/index.html", ct);
+        ui.EnsureSuccessStatusCode();
+        Assert.Equal("no-store", ui.Headers.CacheControl?.ToString());
+        Assert.Contains("connect-src 'self'", Assert.Single(ui.Headers.GetValues("Content-Security-Policy")));
+        using var spec = JsonDocument.Parse(await client.GetStringAsync("/swagger/v1/swagger.json", ct));
+        var root = spec.RootElement;
+        var scheme = root.GetProperty("components").GetProperty("securitySchemes").GetProperty("HelsenorgeSts");
+        Assert.Equal("bearer", scheme.GetProperty("scheme").GetString());
+        var paths = root.GetProperty("paths");
+        Assert.False(paths.GetProperty("/fhir/metadata").GetProperty("get").TryGetProperty("security", out _));
+        foreach (var resource in new[] { "Patient", "Observation", "Encounter", "CareTeam" })
+        {
+            var post = paths.GetProperty($"/fhir/{resource}/_search").GetProperty("post");
+            Assert.True(post.GetProperty("security")[0].TryGetProperty("HelsenorgeSts", out _));
+            var form = post.GetProperty("requestBody").GetProperty("content").GetProperty("application/x-www-form-urlencoded");
+            Assert.True(form.GetProperty("schema").GetProperty("properties")
+                .TryGetProperty(resource == "Patient" ? "identifier" : "patient.identifier", out _));
+        }
+        using var metadata = JsonDocument.Parse(await client.GetStringAsync("/fhir/metadata", ct));
+        Assert.StartsWith("https://", metadata.RootElement.GetProperty("url").GetString());
+        using var missing = factory.Search();
+        missing.Headers.Authorization = null;
+        using var denied = await client.SendAsync(missing, ct);
+        Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+        Assert.Empty(factory.JwksRequests);
+        Assert.Empty(factory.DhgRequests);
+        var token = factory.Token();
+        using var valid = factory.Search(token: token);
+        using var result = await client.SendAsync(valid, ct);
+        Assert.Equal(HttpStatusCode.OK, result.StatusCode);
+        Assert.Equal(2, factory.DhgRequests.Count);
+        Assert.All(factory.DhgRequests, outgoing => Assert.True(outgoing.Token == token));
     }
 }
 
@@ -270,7 +312,7 @@ internal sealed class CitizenApiFactory(Dictionary<string, string?>? settings = 
     internal const string Patient = "01019012345";
     internal const string RecordId = "0f0b2f66-34f2-490b-a089-aaa6aa4c9825";
     internal const string JwksUri = "https://eksternapi.hn2.test.nhn.no/sts/oidcprov/v3/jwk";
-    internal const string Audience = "urn:test:agreed-citizen-resource";
+    internal const string Audience = "nhn:maternity-record";
     private RsaSecurityKey signingKey = Key();
     internal string KeyId => signingKey.KeyId;
     internal List<(string Path, string? Scheme, string? Token, bool HasPractitionerHeaders, string Host)> DhgRequests { get; } = [];
@@ -312,9 +354,9 @@ internal sealed class CitizenApiFactory(Dictionary<string, string?>? settings = 
         builder.UseEnvironment(environment);
         var values = new Dictionary<string, string?>
         {
-            // Use the published host defaults for issuer, JWKS, forwarding and DHG paths.
-            // A single audience configures both ingress and downstream validation.
-            ["FacadeAuthentication:Mode"] = "HelsenorgeSts", ["HelsenorgeSts:Audience"] = Audience,
+            // Use the published host defaults for issuer, audience, JWKS, forwarding and DHG paths.
+            // Exercise the configured audience for both ingress and downstream validation.
+            ["FacadeAuthentication:Mode"] = "HelsenorgeSts",
             ["HelsenorgeSts:PublicJwks"] = "", ["HelsenorgeSts:Dhg:Audience"] = "",
             ["PatientContext:PatientIdHmacKey"] = ProductionSwaggerFactory.PatientIdHmacKey,
             ["Dhg:Environment"] = "Test", ["Dhg:MaxTransientRetries"] = "0",

@@ -2,7 +2,7 @@
 
 ## Forespørselsflyt
 
-Diagrammet viser ordinær autentisert drift uten TEST-tokenverktøyet. Den publiserte Azure-testinstansen bruker den anonyme testmodusen beskrevet nedenfor.
+Diagrammet viser ordinær autentisert HelseID-drift. Azure-testene har to egne tillitskjeder for helsepersonell og innbygger. [Diagram over begge testinstansene](security-architecture.md#to-tillitskjeder-i-azure-test)
 
 ```mermaid
 flowchart LR
@@ -32,9 +32,9 @@ I autentisert modus validerer gatewayen HelseID-token, DPoP-bevis og påkrevd ti
 
 I lokal `DevelopmentTestMode` er API-ets Swagger- og FHIR-ruter anonyme. Modusen godtas bare i `Development` mot DHG Test og med en loopback-lytter. Utgående DHG-kall bruker fortsatt HelseID og DPoP.
 
-Azure Test bruker `HelseIdTestToken:AllowAnonymousHosting=true` i `Staging` og gatewaymodus `anonymous-test`. Swagger og FHIR krever ingen konsumentinnlogging. Gatewayen fjerner innkommende `Authorization` og `DPoP`. Utgående DHG-kall bruker TEST-tokenverktøyet med konfigurert syntetisk helsepersonellidentitet, uten delegering av konsumentens identitet. Denne instansen bruker ikke innkommende STS. Se [Azure-oppsettet](azure-test-deployment.md).
+Helsepersonelltesten i Azure bruker `HelseIdTestToken:AllowAnonymousHosting=true` i `Staging` og gatewaymodus `anonymous-test`. Swagger og FHIR krever ingen konsumentinnlogging. Gatewayen fjerner innkommende `Authorization` og `DPoP`. Utgående DHG-kall bruker TEST-tokenverktøyet med konfigurert syntetisk helsepersonellidentitet, uten delegering av konsumentens identitet. Denne instansen bruker ikke innkommende STS. Se [Azure-oppsettet](azure-test-deployment.md).
 
-Innbyggerkontekst utvikles i en separat `PopulationDataFacade.CitizenApi`-vert med egen konfigurasjon og port. Den gjenbruker FHIR/DHG-mapping, validerer Helsenorge Bearer-JWT og har betinget videresending til DHG. Reell tilgang avhenger av avtalt felles audience og innbyggerstøtte for status-/journalflyten. Se [STS-innbyggerintegrasjon](helsenorge-sts-citizen.md).
+Innbyggertesten bruker en egen Container App, Swagger og `PopulationDataFacade.CitizenApi`. Proxyen videresender Bearer-headeren over loopback. CitizenApi validerer Helsenorge-tokenet og søkepasienten og sender samme token til DHG for status og journal. Felles audience er `nhn:maternity-record`. Begge testmåtene gjenbruker FHIR/DHG-mappingen. Se [STS-innbyggerintegrasjon](helsenorge-sts-citizen.md) og [sikkerhetsarkitektur](security-architecture.md).
 
 Det separate `AllowAuthenticatedHosting`-oppsettet beholder innkommende HelseID/DPoP, men bruker samme TEST-tokenverktøy for utgående DHG-kall. De to hostede testmodusene krever DHG Test og kan ikke kombineres med hverandre eller med lokal `DevelopmentTestMode`.
 
@@ -53,6 +53,7 @@ Fasaden implementerer ikke `Questionnaire`, `QuestionnaireResponse`, `$populate`
     <tr><td>Core</td><td>Kildeuavhengige kliniske verdityper, koder og FHIR-mapping</td></tr>
     <tr><td>Infrastructure</td><td>DHG-kontrakt, valg av aktivt helsekort, HelseID, DPoP, HTTP-feilhåndtering og kildemapping</td></tr>
     <tr><td>Api</td><td>Modusavhengig autorisasjon og JWT-/gatewayvalidering, pasientidentitet, FHIR-endepunkter og feilformat</td></tr>
+    <tr><td>CitizenApi</td><td>Innbygger-Swagger, JWKS og validering av Helsenorge STS. Deler FHIR-søkene med Api.</td></tr>
     <tr><td>Tests</td><td>Transportkontrakt, mappingregler og HTTP-kontrakt</td></tr>
   </tbody>
 </table>

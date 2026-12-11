@@ -2,7 +2,7 @@
 
 ## Tillitsgrenser
 
-Denne delen beskriver ordinær autentisert drift uten TEST-tokenverktøyet. Lokal anonym utvikling og anonym Azure Test er beskrevet i egne avsnitt nedenfor.
+Denne delen beskriver ordinær autentisert drift uten TEST-tokenverktøyet. De to Azure-testflytene er beskrevet nedenfor.
 
 FHIR-klienten sender et HelseID-tilgangstoken og et DPoP-bevis til `auth-gateway`. Gatewayen validerer utsteder, målgruppe, levetid, tilgangsomfang, DPoP-signatur, `htm`, `htu`, `ath`, `cnf.jkt` og unik `jti`. Gjenbruk av samme DPoP-bevis avvises. Nøkkelen i gjenbruksregisteret er en SHA-256-verdi og inneholder ikke token eller kliniske data.
 
@@ -31,11 +31,15 @@ Nøkkelen for klientpåstanden og DPoP-nøkkelen er separate hemmeligheter.
 
 ## Hostet DHG Test
 
-Den publiserte Azure-testinstansen tillater anonyme konsumentkall med `HelseIdTestToken:AllowAnonymousHosting=true` og gatewaymodus `anonymous-test`. Dette krever `Staging`, DHG Test og aktivert TEST-tokenverktøy. Lokal `DevelopmentTestMode` og `AllowAuthenticatedHosting` må være deaktivert. Ingen brukerinnlogging eller innkommende STS er aktivert.
+Azure-instansen for helsepersonelltest tillater anonyme konsumentkall med `HelseIdTestToken:AllowAnonymousHosting=true` og gatewaymodus `anonymous-test`. Dette krever `Staging`, DHG Test og aktivert TEST-tokenverktøy. Lokal `DevelopmentTestMode` og `AllowAuthenticatedHosting` må være deaktivert. Ingen brukerinnlogging eller innkommende STS er aktivert.
 
 Gatewayen fjerner innkommende `Authorization` og `DPoP`. API-et utfører ingen JWT-/gatewayhemmelighetsvalidering av konsumentkallet i denne modusen. HTTPS-ingress, loopback-lytter og `AllowedHosts` er konfigurert i Azure-oppsettet. Utgående DHG-kall bruker fortsatt HelseID Test og DPoP med serverens syntetiske testidentitet. Denne identiteten representerer ikke konsumenten.
 
 Det separate `AllowAuthenticatedHosting`-oppsettet krever innkommende HelseID/DPoP og bruker TEST-tokenverktøyet for utgående DHG-kall. Se [Azure-testpublisering](azure-test-deployment.md) for gjeldende anonymt oppsett.
+
+## Innbyggertest med Helsenorge STS
+
+Den separate STS-verten har offentlig Swagger og metadata. Alle pasientsøk krever et eksternt Bearer-token. CitizenApi validerer signatur, utsteder, audience, levetid, scope og representasjon, og kontrollerer at søkepasienten er tokenets `sub`. DHG får det samme tokenet ved henting av status og journal. Hver vert har sin egen HMAC-nøkkel. [Sikkerhetsarkitektur for begge flytene](security-architecture.md)
 
 ## Pasientvalg
 

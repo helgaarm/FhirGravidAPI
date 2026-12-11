@@ -1,8 +1,15 @@
-# DHG Test i Azure uten konsumentinnlogging
+# To Swagger-instanser mot DHG Test i Azure
 
 ## Swagger i nettleseren
 
-Åpne [Swagger i Azure](https://fhir-gravid-test.blackbay-1cf2ad3e.norwayeast.azurecontainerapps.io/swagger/index.html).
+| Instans | Slik tester du |
+| --- | --- |
+| [Innbygger med Helsenorge STS](https://fhir-gravid-sts-test.blackbay-1cf2ad3e.norwayeast.azurecontainerapps.io/swagger/index.html) | Velg **Authorize**, lim inn et eksternt testtoken uten Bearer-prefiks og bruk `sub` som identifikator i POST-søket. [Steg for steg](helsenorge-sts-citizen.md#test-med-innbyggertoken-i-swagger) |
+| [Anonym helsepersonelltest](https://fhir-gravid-test.blackbay-1cf2ad3e.norwayeast.azurecontainerapps.io/swagger/index.html) | Søk direkte med et godkjent syntetisk fødselsnummer. Fasaden henter HelseID-token og DPoP til DHG. |
+
+### Anonym helsepersonelltest
+
+Åpne Swagger for helsepersonelltest i tabellen over.
 Velg **GET /fhir/metadata → Try it out → Execute**. Svaret skal være `200` med en
 FHIR `CapabilityStatement`. Ingen innlogging, token, skript eller repository kreves.
 
@@ -22,7 +29,7 @@ Identifikatoren må bestå av nøyaktig elleve ASCII-sifre. Det er ingen støtte
 
 Bruk `/swagger/v1/swagger.json` som primær generert forespørselskontrakt. `/openapi/v1.json` bruker samme skjema- og inkluderingsbeskrivelse som Swagger. Begge spesifikasjonene mangler noen feilsvar, inkludert `503`. Se [API-kontrakt og feil](api-contract.md).
 
-## Tilgang og utgående DHG-kall
+## Tilgang og utgående DHG-kall for helsepersonelltest
 
 Den publiserte testinstansen tillater anonyme Swagger- og FHIR-kall. Brukerinnlogging
 og innkommende system-til-system STS er ikke en del av dette testoppsettet.
@@ -47,6 +54,8 @@ HelseID/DPoP. Dette brukes ikke av den nå publiserte Azure-testinstansen.
 
 ## Valgfri PowerShell-klient
 
+`./scripts/Open-AzureSwagger.ps1 -Mode Citizen` åpner STS-Swagger. Uten argument åpner skriptet helsepersonelltesten.
+
 Konsumentene kan bruke en vanlig HTTP-klient uten konsumentnøkler:
 
 ```powershell
@@ -65,6 +74,27 @@ $observations = ./scripts/Invoke-FhirTestApi.ps1 -Resource Observation
 ```
 
 ## Publisering
+
+### Publisering av innbyggerfasaden
+
+STS-testappen holder én replika varm mellom søk (`minReplicas: 1` og `maxReplicas: 1`). Dette unngår ventetid etter inaktivitet og medfører kostnad også når ingen tester.
+
+Bygg og test løsningen lokalt. Bygg deretter Docker-målet `citizen` fra repositoryroten. Bruk et kildekodesnapshot uten lokale hemmeligheter og en unik tagg per bygg. Skriptet under oppretter eller oppdaterer bare `fhir-gravid-sts-test`. Bruk en testet tagg av `fhir-gravid-auth-gateway` fra samme register som proxy.
+
+```powershell
+az acr build --registry $registry --image "fhir-gravid-citizen-api:$citizenTag" --target citizen .
+$settings = @{
+    SubscriptionId = $subscription; ResourceGroup = $group; EnvironmentName = $environment
+    RegistryName = $registry; PullIdentityName = $identity; CitizenTag = $citizenTag; GatewayTag = $gatewayTag
+}
+./scripts/deploy-azure-citizen-test.ps1 @settings -Mode Validate
+./scripts/deploy-azure-citizen-test.ps1 @settings -Mode WhatIf
+./scripts/deploy-azure-citizen-test.ps1 @settings -Mode Deploy
+```
+
+Skriptet oppretter innbyggervertens HMAC-nøkkel ved første publisering og gjenbruker appens hemmelighet ved oppdatering. Kontroller at Swagger, spesifikasjonen og metadata gir `200`, at metadata bruker den offentlige HTTPS-adressen og at et POST-søk uten token gir `401` med Bearer-utfordring. Et vellykket Patient-søk med gyldig innbyggertoken verifiserer også DHG-tilgangen.
+
+### Publisering av helsepersonellfasaden
 
 `infra/azure-test-app.bicep` oppdaterer en separat Container App i et eksisterende
 miljø med eksisterende ACR og image-pull-identitet. Andre apper og delt infrastruktur

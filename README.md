@@ -4,6 +4,11 @@ En skrivebeskyttet .NET 9-fasade som henter det aktive digitale helsekortet fra 
 
 ## Løsningen
 
+| Test mot DHG i Azure | Tilgang til pasientsøk | Identitet som DHG mottar |
+| --- | --- | --- |
+| [Swagger for helsepersonelltest](https://fhir-gravid-test.blackbay-1cf2ad3e.norwayeast.azurecontainerapps.io/swagger/index.html) | Åpne Swagger og søk på en godkjent syntetisk testpasient | HelseID TEST-token og DPoP fra fasaden, med maskinidentitet for status og syntetisk helsepersonell for journal |
+| [Swagger for innbygger med Helsenorge STS](https://fhir-gravid-sts-test.blackbay-1cf2ad3e.norwayeast.azurecontainerapps.io/swagger/index.html) | Velg **Authorize**, lim inn et eksternt innbyggertoken og søk på testpersonen i `sub` | Samme Bearer-token som innbyggeren sendte til fasaden |
+
 - `auth-gateway` videresender til det private API-et. I autentisert modus valideres HelseID-tilgangstoken, DPoP-bevis, tilgangsomfang og gjenbruk av bevis.
 - `PopulationDataFacade.Api` håndterer tilgangsmodus, pasientidentitet og FHIR JSON. JWT-et og gatewayens interne hemmelighet valideres i autentisert modus.
 - `PopulationDataFacade.CitizenApi` er en separat innbyggervert for Helsenorge STS Test, med egen port og eget konfigurasjons-/hemmelighetsoppsett. Se [innbygger-API](docs/helsenorge-sts-citizen.md).
@@ -49,7 +54,7 @@ De faktiske testendepunktene og DHG-kravene er dokumentert av NHN i [DHG miljøe
 
 ## Konfigurasjon
 
-Videre STS-utvikling ligger i den separate verten `PopulationDataFacade.CitizenApi` på port 5384. Den validerer eksterne innbyggertoken, håndterer JWKS-nøkkelrotasjon og videresender samme Bearer-token til DHG, med én konfigurert audience for begge ledd. Status-/journalflyten følger HN-Gravid-eksemplet. Profilene `citizen` og `citizen-helsenett` velger Internet eller Helsenettet; audience og egen HMAC-nøkkel må settes før oppstart. Helsenorge henter det eksterne tokenet før kallet til fasaden. Se [oppsett, kildegrunnlag og tester](docs/helsenorge-sts-citizen.md). Eksisterende API, HelseID-gateway og Azure-oppsett beholder sine startkommandoer og standardmoduser.
+Innbyggerflyten kjører i den separate verten `PopulationDataFacade.CitizenApi` på port 5384. Den validerer eksterne innbyggertoken, håndterer JWKS-nøkkelrotasjon og videresender samme Bearer-token til DHG, med `nhn:maternity-record` som standard audience for begge ledd. Status-/journalflyten følger HN-Gravid-eksemplet. Profilene `citizen` og `citizen-helsenett` velger Internet eller Helsenettet; egen HMAC-nøkkel må settes før oppstart. Helsenorge henter det eksterne tokenet før kallet til fasaden. Se [oppsett, kildegrunnlag og tester](docs/helsenorge-sts-citizen.md).
 
 Det tidligere [lokale STS-eksperimentet](docs/sts-local-experiment.md) på port 5284 er fortsatt tilgjengelig som en isolert test av innkommende autorisasjon.
 
@@ -151,7 +156,7 @@ Produksjonens Swagger UI implementerer ikke HelseID- og DPoP-flyten.
 
 ### Swagger i Azure Test
 
-Åpne [Swagger i Azure](https://fhir-gravid-test.blackbay-1cf2ad3e.norwayeast.azurecontainerapps.io/swagger/index.html).
+For innbyggertest følger du [STS-veiledningen](docs/helsenorge-sts-citizen.md#test-med-innbyggertoken-i-swagger). For helsepersonelltest åpner du [anonym Swagger i Azure](https://fhir-gravid-test.blackbay-1cf2ad3e.norwayeast.azurecontainerapps.io/swagger/index.html).
 Velg **GET /fhir/metadata → Try it out → Execute**. Azure-testinstansen krever ingen
 brukerinnlogging, konsumentnøkler eller lokalt repository. Bruk POST `_search` med
 et godkjent syntetisk DHG Test-fødselsnummer for pasientdata. Azure håndterer HelseID

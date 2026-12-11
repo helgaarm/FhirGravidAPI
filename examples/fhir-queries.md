@@ -1,5 +1,7 @@
 # Eksempler på FHIR-spørringer
 
+I Azure har helsepersonelltesten og innbyggertesten hvert sitt vertsnavn. POST-feltene er like. For innbyggertesten bruker du `Authorization: Bearer <eksternt innbyggertoken>` og fødselsnummeret fra `sub`. [Swagger-adresser og valg av testmåte](../docs/azure-test-deployment.md)
+
 Eksemplene bruker plassholdere. Ikke legg fødselsnummer, tilgangstoken, DPoP-bevis eller private nøkler i kildekontroll eller skallhistorikk. I autentisert modus brukes HTTPS-adressen foran `auth-gateway`.
 
 ```powershell

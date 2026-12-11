@@ -1,6 +1,36 @@
 # Sikkerhetsarkitektur
 
-## Tillitsgrenser
+## To tillitskjeder i Azure Test
+
+| | Helsepersonelltest | Innbyggertest med Helsenorge STS |
+| --- | --- | --- |
+| HTTPS-ingress | `fhir-gravid-test` | `fhir-gravid-sts-test` |
+| Pasientsøk fra Swagger | Anonymt søk på godkjent syntetisk fødselsnummer | Eksternt innbyggertoken. Søkepasienten må være tokenets `sub`. |
+| Proxy til privat API | Gateway i `anonymous-test` fjerner Authorization og DPoP | Egen proxy i `passthrough` sender Bearer-tokenet over loopback til CitizenApi |
+| Fasade til DHG Test | Maskintoken til status og syntetisk helsepersonelltoken til journal. Begge kall bruker DPoP og pasientheader. | Samme Bearer-token til `status/` og aktiv `record/{uuid}`. DHG mottar pasientkonteksten i tokenet. |
+
+```mermaid
+flowchart LR
+    Client["Swagger for helsepersonelltest"] -->|"Anonym HTTPS"| A["Gateway · anonymous-test"]
+    A -->|"Loopback"| H["Privat HelseID-fasade"]
+    H <-->|"Testtoken og DPoP-bevis"| T["HelseID TEST-tokenverktøy"]
+    H -->|"HelseID, DPoP og pasientheader"| DHG["DHG Test API"]
+    STS["Helsenorge Test-02"] -->|"Eksternt token via Helsenorge"| Citizen["Swagger for innbygger"]
+    Citizen -->|"HTTPS og Bearer"| Proxy["Egen ingress og proxy"]
+    Proxy -->|"Bearer over loopback"| API["CitizenApi"]
+    API -->|"Hent offentlige signeringsnøkler"| STS
+    API -->|"Samme Bearer-token"| DHG
+```
+
+Hver vert har egen HMAC-nøkkel for pasient-ID. Bundle-referanser hører derfor til verten som utstedte dem. Begge vertene kontrollerer samtykke og aktiv journal før de returnerer data gjennom samme FHIR-mapping. [Swagger-adresser og testveiledning](azure-test-deployment.md) · [Diagrammer for presentasjoner](diagrams/security/README.md)
+
+### Hvem får søke som innbygger?
+
+Helsenorge skaffer det eksterne tokenet før klienten kaller fasaden. CitizenApi validerer signaturen med nøkler fra fast konfigurert JWKS, samt utsteder, levetid og felles audience `nhn:maternity-record`. Den kontrollerer scope `digitalthelsekortgravide`, representasjon `segselv` og pasientidentifikatoren i POST-kroppen før DHG kalles. Tokenet videresendes bare til de konfigurerte status- og journalrutene under DHG Test. Redirects er deaktivert.
+
+Azure terminerer TLS ved ingressen. CitizenApi lytter på loopback og godtar konfigurert Host. Swagger og metadata kan leses anonymt. Swagger holder autorisasjonen i minnet og begrenser nettverkskall fra siden til samme opphav. Svar sendes med `Cache-Control: no-store`. [Tokenvalidering og nøkkelrotasjon](helsenorge-sts-citizen.md)
+
+## Ordinær autentisert HelseID-drift
 
 Diagrammet gjelder ordinær autentisert drift uten TEST-tokenverktøyet. Det beskriver ikke innkommende autentisering i den publiserte anonyme Azure-testinstansen.
 
@@ -41,7 +71,7 @@ Morens `Patient` kan likevel inneholde navn og adresse fra DHG. FHIR-svar skal b
 - Azure Test bruker `Staging`, `AllowAnonymousHosting=true` og gatewaymodus `anonymous-test`. Innkommende token og DPoP-bevis fjernes. Utgående kall bruker TEST-tokenverktøyet og en konfigurert syntetisk helsepersonellidentitet; konsumentens identitet delegeres ikke.
 - Det separate `AllowAuthenticatedHosting`-oppsettet beholder innkommende HelseID/DPoP og bruker TEST-tokenverktøyet bare for utgående DHG-kall.
 
-JWT-, DPoP-, gjenbruks- og gatewayhemmelighetsvalidering av konsumentkall gjelder autentisert modus. Gatewayens kontroll av innkommende `Host` skjer også der. Den anonyme Azure-instansen har HTTPS-ingress, API-lytter på `127.0.0.1:8081` og eksplisitt `AllowedHosts`. Disse nettverksgrensene identifiserer ikke konsumenten. Innkommende STS er utsatt. Se [moduskrav og Azure-oppsett](azure-test-deployment.md).
+JWT-, DPoP-, gjenbruks- og gatewayhemmelighetsvalidering av HelseID-kall gjelder autentisert modus. Den anonyme Azure-instansen har HTTPS-ingress, API-lytter på `127.0.0.1:8081` og eksplisitt `AllowedHosts`. Se [moduskrav og Azure-oppsett](azure-test-deployment.md).
 
 ## Kontroller i autentisert modus
 
@@ -54,14 +84,14 @@ JWT-, DPoP-, gjenbruks- og gatewayhemmelighetsvalidering av konsumentkall gjelde
 ## Felles kontroller og pasientidentitet
 
 - Fjerning av klientstyrte proxyheadere og interne gatewayheadere før videresending.
-- POST `_search` med fødselsnummer i forespørselskroppen og pseudonym `Patient.id` utenfor lokal aliasmodus. Kallene krever HelseID bare i autentisert modus.
+- POST `_search` med fødselsnummer i forespørselskroppen og pseudonym `Patient.id` utenfor lokal aliasmodus. På innbyggerverten må fødselsnummeret samsvare med `sub`.
 - Kontroll av samtykke, personstatus, aktivt helsekort, post-ID og statusen `ACTIVE` før mapping.
 - Oppstartsvalidering som avviser blanding av test- og produksjonsendepunkter.
 - Ingen varig klinisk mellomlagring, alternative datakilder eller reservedata.
 - `Cache-Control: no-store` på FHIR-svar.
-- Normaliserte DHG-spor uten dynamisk post-ID i URL-attributter.
+- HelseID-verten normaliserer DHG-spor. CitizenApi har HTTP-klientlogging og automatisk HTTP-sporing avslått.
 - `OperationOutcome` uten rå feilsvar fra HelseID eller DHG.
-- Swagger og OpenAPI er deaktivert som standard i produksjon og krever HelseID når de aktiveres.
+- På HelseID-verten krever produksjonsdokumentasjon eksplisitt aktivering og HelseID. CitizenApi støtter bare DHG Test.
 
 
 Se [sikkerhet](security.md) og [oppsett av HelseID](helseid-setup.md).

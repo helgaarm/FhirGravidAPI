@@ -1,0 +1,31 @@
+flowchart LR
+    consumer["Swagger / FHIR client"]
+
+    subgraph azure["AZURE TEST"]
+        gateway["Gateway
+Anonymous test mode"]
+        facade["FHIR façade
+Private API"]
+    end
+
+    tokenUtility["HelseID TEST
+Token utility"]
+    dhg["DHG API · Test
+Status + record"]
+
+    consumer -->|"HTTPS · no login"| gateway
+    gateway -->|"Private proxy"| facade
+    facade -->|"HTTPS · token + DPoP"| dhg
+    facade <-.->|"Obtain token + DPoP"| tokenUtility
+
+    classDef clientNode fill:#F1F5F9,stroke:#64748B,color:#172B4D,stroke-width:2px
+    classDef anonymousNode fill:#FFF4DF,stroke:#B7791F,color:#68420D,stroke-width:2px
+    classDef serviceNode fill:#EAF2FF,stroke:#315DA8,color:#17355F,stroke-width:2px
+    classDef identityNode fill:#EEEAFE,stroke:#7763AD,color:#42356E,stroke-width:2px
+    classDef apiNode fill:#E9F5F3,stroke:#27796F,color:#154F47,stroke-width:2px
+    class consumer clientNode
+    class gateway anonymousNode
+    class facade serviceNode
+    class tokenUtility identityNode
+    class dhg apiNode
+    style azure fill:#F8FAFD,stroke:#C5D2E3,stroke-width:1.5px,color:#52647E
