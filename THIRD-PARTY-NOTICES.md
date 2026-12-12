@@ -102,7 +102,7 @@ golang.org/x/time|v0.15.0
 
 ## Container images
 
-Go build image ble oppdatert og registry digest verifisert 2026-11-27 for Go 1.27.4.
+Go build image ble oppdatert og registry digest verifisert 2026-12-12 for Go 1.27.5.
 
 Docker build bruker disse immutable image references:
 
@@ -110,7 +110,7 @@ Docker build bruker disse immutable image references:
 | --- | --- | --- |
 | `mcr.microsoft.com/dotnet/sdk:9.0.317-bookworm-slim@sha256:35048e3a81e6a07c316e7bbbd80d80d2ba705fe5f23a8ed42b6638c8f4c20d30` | Bare build stage | .NET Docker repository er MIT, mens image inkluderer .NET, PowerShell, en Linux base og andre components under egne licenses. |
 | `mcr.microsoft.com/dotnet/aspnet:9.0.19-bookworm-slim@sha256:4e376dd15bbc8437d4892367ab0ea06a3ac9fea482d10f92f3c493fe1a2219ad` | Distribuert runtime image | Inkluderer `/usr/share/dotnet/LICENSE.txt` og `/usr/share/dotnet/ThirdPartyNotices.txt`. Linux packages er fortsatt underlagt sine individuelle licenses. |
-| `golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280` | Bare gateway build stage | Go er BSD-3-Clause. Alpine packages beholder sine individuelle licenses. Distribuert gateway runtime er `scratch` med binary og CA certificate bundle. |
+| `golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1` | Bare gateway build stage | Go er BSD-3-Clause. Alpine packages beholder sine individuelle licenses. Distribuert gateway runtime er `scratch` med binary og CA certificate bundle. |
 
 Microsofts [container legal notice](https://aka.ms/mcr/osslegalnotice) forklarer at container contents kan bruke flere licenses. [.NET image license-discovery guide](https://github.com/dotnet/dotnet-docker/blob/main/documentation/image-artifact-details.md) beskriver hvordan innebygde notices og Linux package metadata kan inspiseres.
 
