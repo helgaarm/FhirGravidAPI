@@ -6,7 +6,7 @@ Denne inventory ble opprettet 2026-08-20 fra `Directory.Packages.props`, alle pr
 
 ## License summary
 
-NuGet inventory ble oppdatert 2026-11-27 etter bytte til xUnit uten Microsoft Testing Platform-support.
+NuGet inventory ble oppdatert 2026-12-12 etter oppgraderingen av `Microsoft.Bcl.Cryptography` til 10.0.16.
 
 Resolved NuGet graph inneholder 115 unike package/version pairs på tvers av production- og test-projects:
 
@@ -56,7 +56,7 @@ Noen package IDs resolves i mer enn én version fordi production- og test-projec
 | --- | --- |
 | Apache-2.0 | `OpenTelemetry`, `OpenTelemetry.Api`, `OpenTelemetry.Api.ProviderBuilderExtensions` 1.17.0; `xunit.analyzers` 1.27.0; `xunit.v3.assert`, `xunit.v3.common`, `xunit.v3.core.mtp-off`, `xunit.v3.extensibility.core`, `xunit.v3.runner.common`, `xunit.v3.runner.inproc.console` 3.2.2 |
 | BSD-3-Clause | `Fhir.Metrics` 1.3.1; `Hl7.Fhir.Base`, `Hl7.Fhir.Conformance` 6.3.0; `Polly.Core`, `Polly.Extensions`, `Polly.RateLimiting` 8.4.2 |
-| MIT | `Microsoft.AspNetCore.TestHost` 9.0.19; `Microsoft.Bcl.AsyncInterfaces` 6.0.0; `Microsoft.Bcl.Cryptography` 10.0.2; `Microsoft.Bcl.Memory` 10.0.4; `Microsoft.CodeCoverage` 18.0.1; alle resolved `Microsoft.Extensions.*` packages (8.0.0–8.0.2, 9.0.0, 9.0.11, 9.0.19, 10.0.0, 10.0.4); alle resolved `Microsoft.IdentityModel.*` packages 8.19.2; `Microsoft.NETCore.Platforms` 5.0.0; `Microsoft.OpenApi` 1.6.25; `Microsoft.TestPlatform.ObjectModel`, `Microsoft.TestPlatform.TestHost` 18.0.1; `Microsoft.Win32.Registry` 5.0.0; `Newtonsoft.Json` 13.0.4; `Swashbuckle.AspNetCore.Swagger`, `Swashbuckle.AspNetCore.SwaggerGen`, `Swashbuckle.AspNetCore.SwaggerUI` 9.0.6; `System.Collections.Immutable` 8.0.0; `System.ComponentModel.Annotations` 5.0.0; `System.Diagnostics.DiagnosticSource` 10.0.4; `System.Diagnostics.EventLog` 9.0.19; `System.IdentityModel.Tokens.Jwt` 8.0.1 og 8.19.2; `System.Reflection.Emit.Lightweight` 4.7.0; `System.Reflection.Metadata` 8.0.0; `System.Security.AccessControl`, `System.Security.Principal.Windows` 5.0.0; `System.Threading.RateLimiting` 8.0.0 |
+| MIT | `Microsoft.AspNetCore.TestHost` 9.0.19; `Microsoft.Bcl.AsyncInterfaces` 6.0.0; [Microsoft.Bcl.Cryptography](https://www.nuget.org/packages/Microsoft.Bcl.Cryptography/10.0.16) 10.0.16; `Microsoft.Bcl.Memory` 10.0.4; `Microsoft.CodeCoverage` 18.0.1; alle resolved `Microsoft.Extensions.*` packages (8.0.0–8.0.2, 9.0.0, 9.0.11, 9.0.19, 10.0.0, 10.0.4); alle resolved `Microsoft.IdentityModel.*` packages 8.19.2; `Microsoft.NETCore.Platforms` 5.0.0; `Microsoft.OpenApi` 1.6.25; `Microsoft.TestPlatform.ObjectModel`, `Microsoft.TestPlatform.TestHost` 18.0.1; `Microsoft.Win32.Registry` 5.0.0; `Newtonsoft.Json` 13.0.4; `Swashbuckle.AspNetCore.Swagger`, `Swashbuckle.AspNetCore.SwaggerGen`, `Swashbuckle.AspNetCore.SwaggerUI` 9.0.6; `System.Collections.Immutable` 8.0.0; `System.ComponentModel.Annotations` 5.0.0; `System.Diagnostics.DiagnosticSource` 10.0.4; `System.Diagnostics.EventLog` 9.0.19; `System.IdentityModel.Tokens.Jwt` 8.0.1 og 8.19.2; `System.Reflection.Emit.Lightweight` 4.7.0; `System.Reflection.Metadata` 8.0.0; `System.Security.AccessControl`, `System.Security.Principal.Windows` 5.0.0; `System.Threading.RateLimiting` 8.0.0 |
 
 Direkte dependencies kan også forekomme transitively i andre projects. Deres license er fortsatt den som er registrert i tabellen over direct dependencies.
 
